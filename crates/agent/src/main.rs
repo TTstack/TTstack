@@ -100,9 +100,9 @@ async fn main() {
         std::process::exit(1);
     });
     let state: AppState = Arc::new(handler::AgentShared {
+        store: rt.store(),
         backup_settings: rt.backup_settings(),
         runtime: Arc::new(tokio::sync::Mutex::new(rt)),
-        db_path,
         info,
         image_dir: cfg.image_dir.clone(),
         images: Default::default(),

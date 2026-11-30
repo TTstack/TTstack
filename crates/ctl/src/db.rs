@@ -1,19 +1,19 @@
-//! Persistent state management backed by SQLite.
+//! Persistent state management backed by mqlite.
 //!
 //! All fleet state (hosts, environments, VMs) is stored in a single
-//! SQLite database. Data survives controller restarts.
+//! mqlite database directory. Data survives controller restarts.
 
 use ruc::*;
-use rusqlite::Connection;
 use ttcore::api::FleetStatus;
 use ttcore::model::*;
+use ttcore::state::{Param::Text, Session, Sql, Store, int, text};
 
 /// Current schema version. Bump this when schema changes.
 const SCHEMA_VERSION: u32 = 5;
 
 /// Fleet database — the single source of truth for the controller.
 pub struct Db {
-    conn: Connection,
+    conn: Session,
 }
 
 impl Db {
@@ -22,32 +22,24 @@ impl Db {
     /// Performs automatic schema migration if the existing database
     /// has an older version.
     pub fn open(path: &str) -> Result<Self> {
-        let conn = Connection::open(path).c(d!("open DB"))?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))
-            .c(d!("DB busy timeout"))?;
-
-        conn.execute_batch(
-            "PRAGMA journal_mode=WAL;
-             PRAGMA synchronous=FULL;
-             PRAGMA foreign_keys=ON;",
-        )
-        .c(d!("set pragmas"))?;
-
+        let conn = Store::open(path)?.session()?;
         Self::migrate(&conn)?;
-
         Ok(Self { conn })
     }
 
     /// Run schema migrations from the current version to SCHEMA_VERSION.
-    fn migrate(conn: &Connection) -> Result<()> {
+    fn migrate(conn: &Session) -> Result<()> {
         // Create the meta table if it doesn't exist
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS _meta (
-                 key   TEXT PRIMARY KEY,
-                 value TEXT NOT NULL
-             );",
-        )
-        .c(d!("create meta table"))?;
+        if conn.table_missing("_meta")? {
+            conn.exec(
+                "CREATE TABLE _meta (
+                     key   TEXT PRIMARY KEY,
+                     value TEXT NOT NULL
+                 )",
+                &[],
+            )
+            .c(d!("create meta table"))?;
+        }
 
         let current = Self::get_schema_version(conn)?;
 
@@ -61,24 +53,29 @@ impl Db {
 
         if current < 1 {
             // v0 → v1: initial schema
-            conn.execute_batch(
-                "CREATE TABLE IF NOT EXISTS hosts (
-                     id   TEXT PRIMARY KEY,
-                     data TEXT NOT NULL
-                 );
-                 CREATE TABLE IF NOT EXISTS envs (
-                     id   TEXT PRIMARY KEY,
-                     data TEXT NOT NULL
-                 );
-                 CREATE TABLE IF NOT EXISTS vms (
-                     id      TEXT PRIMARY KEY,
-                     env_id  TEXT NOT NULL,
-                     host_id TEXT NOT NULL,
-                     data    TEXT NOT NULL
-                 );
-                 CREATE INDEX IF NOT EXISTS idx_vms_env  ON vms(env_id);
-                 CREATE INDEX IF NOT EXISTS idx_vms_host ON vms(host_id);",
-            )
+            conn.tx(|tx| {
+                for ddl in [
+                    "CREATE TABLE hosts (
+                         id   TEXT PRIMARY KEY,
+                         data TEXT NOT NULL
+                     )",
+                    "CREATE TABLE envs (
+                         id   TEXT PRIMARY KEY,
+                         data TEXT NOT NULL
+                     )",
+                    "CREATE TABLE vms (
+                         id      TEXT PRIMARY KEY,
+                         env_id  TEXT NOT NULL,
+                         host_id TEXT NOT NULL,
+                         data    TEXT NOT NULL
+                     )",
+                    "CREATE INDEX idx_vms_env  ON vms(env_id)",
+                    "CREATE INDEX idx_vms_host ON vms(host_id)",
+                ] {
+                    tx.exec(ddl, &[])?;
+                }
+                Ok(())
+            })
             .c(d!("migration v1"))?;
         }
 
@@ -88,39 +85,28 @@ impl Db {
 
         if current < 5 {
             // Persist initial backup revisions once rather than regenerating on reads.
-            let transaction = conn
-                .unchecked_transaction()
-                .c(d!("backup schema migration"))?;
-            let rows = {
-                let mut statement = transaction.prepare("SELECT id,data FROM vms").c(d!())?;
-                statement
-                    .query_map([], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                    })
-                    .c(d!())?
-                    .collect::<std::result::Result<Vec<_>, _>>()
-                    .c(d!())?
-            };
-            for (id, data) in rows {
-                let mut data: serde_json::Value =
-                    serde_json::from_str(&data).c(d!("VM backup migration"))?;
-                let object = data
-                    .as_object_mut()
-                    .ok_or_else(|| eg!("invalid VM record during backup migration"))?;
-                object
-                    .entry("backup")
-                    .or_insert(serde_json::to_value(ttcore::backup::State::default()).c(d!())?);
-                transaction
-                    .execute(
-                        "UPDATE vms SET data=?1 WHERE id=?2",
-                        rusqlite::params![data.to_string(), id],
-                    )
-                    .c(d!())?;
-            }
-            Self::set_schema_version(&transaction, SCHEMA_VERSION)?;
-            transaction.commit().c(d!("commit backup migration"))?;
+            conn.tx(|tx| {
+                let rows = tx.query("SELECT id,data FROM vms", &[])?;
+                for row in rows {
+                    let id = text(&row, 0)?;
+                    let mut data: serde_json::Value =
+                        serde_json::from_str(&text(&row, 1)?).c(d!("VM backup migration"))?;
+                    let object = data
+                        .as_object_mut()
+                        .ok_or_else(|| eg!("invalid VM record during backup migration"))?;
+                    object
+                        .entry("backup")
+                        .or_insert(serde_json::to_value(ttcore::backup::State::default()).c(d!())?);
+                    tx.exec(
+                        "UPDATE vms SET data=$1 WHERE id=$2",
+                        &[Text(&data.to_string()), Text(&id)],
+                    )?;
+                }
+                Self::set_schema_version(tx, SCHEMA_VERSION)
+            })
+            .c(d!("commit backup migration"))?;
         } else {
-            Self::set_schema_version(conn, SCHEMA_VERSION)?;
+            Self::set_schema_version(&mut conn.auto(), SCHEMA_VERSION)?;
         }
 
         if current < SCHEMA_VERSION {
@@ -130,14 +116,10 @@ impl Db {
         Ok(())
     }
 
-    fn get_schema_version(conn: &Connection) -> Result<u32> {
-        let mut stmt = conn
-            .prepare("SELECT value FROM _meta WHERE key = 'schema_version'")
-            .c(d!())?;
-        let mut rows = stmt.query([]).c(d!())?;
-        match rows.next().c(d!())? {
+    fn get_schema_version(conn: &Session) -> Result<u32> {
+        match conn.first("SELECT value FROM _meta WHERE key = 'schema_version'", &[])? {
             Some(row) => {
-                let val: String = row.get(0).c(d!())?;
+                let val = text(&row, 0)?;
                 val.parse::<u32>()
                     .map_err(|_| eg!(format!("invalid schema_version: {val}")))
             }
@@ -145,224 +127,184 @@ impl Db {
         }
     }
 
-    fn set_schema_version(conn: &Connection, ver: u32) -> Result<()> {
-        conn.execute(
-            "INSERT OR REPLACE INTO _meta (key, value) VALUES ('schema_version', ?1)",
-            rusqlite::params![ver.to_string()],
+    fn set_schema_version(sql: &mut dyn Sql, ver: u32) -> Result<()> {
+        sql.upsert(
+            "_meta",
+            &[("key", Text("schema_version"))],
+            &[("value", Text(&ver.to_string()))],
         )
-        .c(d!("set schema version"))?;
-        Ok(())
+        .c(d!("set schema version"))
     }
 
     // ── Hosts ───────────────────────────────────────────────────────
 
     /// Publish backup state and its host reservation delta in one durable commit.
     pub fn put_backup_observation(&self, vm: &Vm, previous_disk: u32) -> Result<()> {
-        let transaction = self
-            .conn
-            .unchecked_transaction()
-            .c(d!("backup observation transaction"))?;
-        self.put_vm(vm)?;
-        if let Some(mut host) = self.get_host(&vm.host_id)? {
-            host.resource.disk_used = host
-                .resource
-                .disk_used
-                .saturating_sub(previous_disk)
-                .saturating_add(vm.reserved_disk());
-            self.put_host(&host)?;
-        }
-        transaction.commit().c(d!("commit backup observation"))
+        self.conn
+            .tx(|tx| {
+                put_vm(tx, vm)?;
+                if let Some(mut host) = get_host(tx, &vm.host_id)? {
+                    host.resource.disk_used = host
+                        .resource
+                        .disk_used
+                        .saturating_sub(previous_disk)
+                        .saturating_add(vm.reserved_disk());
+                    put_host(tx, &host)?;
+                }
+                Ok(())
+            })
+            .c(d!("backup observation transaction"))
     }
 
     pub fn put_host(&self, host: &Host) -> Result<()> {
-        let data = serde_json::to_string(host).c(d!("serialize host"))?;
-        self.conn
-            .execute(
-                "INSERT OR REPLACE INTO hosts (id, data) VALUES (?1, ?2)",
-                rusqlite::params![host.id, data],
-            )
-            .c(d!("put host"))?;
-        Ok(())
+        put_host(&mut self.conn.auto(), host)
     }
 
     pub fn get_host(&self, id: &str) -> Result<Option<Host>> {
-        query_one(&self.conn, "SELECT data FROM hosts WHERE id = ?1", [id])
+        get_host(&mut self.conn.auto(), id)
     }
 
     pub fn remove_host(&self, id: &str) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM hosts WHERE id = ?1", [id])
-            .c(d!("remove host"))?;
-        Ok(())
+        remove_host(&mut self.conn.auto(), id)
     }
 
     pub fn list_hosts(&self) -> Result<Vec<Host>> {
-        query_all(&self.conn, "SELECT data FROM hosts", [])
+        query_all(&mut self.conn.auto(), "SELECT data FROM hosts", &[])
     }
 
     pub fn host_count(&self) -> Result<usize> {
-        let count: i64 = self
-            .conn
-            .query_row("SELECT COUNT(*) FROM hosts", [], |row| row.get(0))
-            .c(d!("count hosts"))?;
-        Ok(count as usize)
+        count(&self.conn, "hosts")
     }
 
     // ── Environments ────────────────────────────────────────────────
 
     pub fn put_env(&self, env: &Env) -> Result<()> {
-        let data = serde_json::to_string(env).c(d!("serialize env"))?;
-        self.conn
-            .execute(
-                "INSERT OR REPLACE INTO envs (id, data) VALUES (?1, ?2)",
-                rusqlite::params![env.id, data],
-            )
-            .c(d!("put env"))?;
-        Ok(())
+        put_env(&mut self.conn.auto(), env)
     }
 
     /// Save the complete creation plan atomically before contacting any agent.
     pub fn put_environment(&self, env: &Env, vms: &[Vm]) -> Result<()> {
-        let tx = self
-            .conn
-            .unchecked_transaction()
-            .c(d!("begin environment plan"))?;
-        self.put_env(env)?;
-        for vm in vms {
-            self.put_vm(vm)?;
-        }
-        tx.commit().c(d!("commit environment plan"))?;
-        Ok(())
+        self.conn
+            .tx(|tx| {
+                put_env(tx, env)?;
+                for vm in vms {
+                    put_vm(tx, vm)?;
+                }
+                Ok(())
+            })
+            .c(d!("commit environment plan"))
     }
 
     /// Commit a creation plan together with the reservation updates of the
     /// hosts it landed on: either the whole plan is durable or nothing is, so
     /// a mid-plan failure can never strand a saved plan without provisioning.
     pub fn put_planned_environment(&self, env: &Env, vms: &[Vm], hosts: &[Host]) -> Result<()> {
-        let tx = self
-            .conn
-            .unchecked_transaction()
-            .c(d!("begin environment plan"))?;
-        self.put_env(env)?;
-        for vm in vms {
-            self.put_vm(vm)?;
-        }
-        for host in hosts {
-            self.put_host(host)?;
-        }
-        tx.commit().c(d!("commit environment plan"))?;
-        Ok(())
+        self.conn
+            .tx(|tx| {
+                put_env(tx, env)?;
+                for vm in vms {
+                    put_vm(tx, vm)?;
+                }
+                for host in hosts {
+                    put_host(tx, host)?;
+                }
+                Ok(())
+            })
+            .c(d!("commit environment plan"))
     }
 
     pub fn get_env(&self, id: &str) -> Result<Option<Env>> {
-        query_one(&self.conn, "SELECT data FROM envs WHERE id = ?1", [id])
+        get_env(&mut self.conn.auto(), id)
     }
 
     pub fn remove_env(&self, id: &str) -> Result<()> {
         self.conn
-            .execute("DELETE FROM envs WHERE id = ?1", [id])
+            .exec("DELETE FROM envs WHERE id = $1", &[Text(id)])
             .c(d!("remove env"))?;
         Ok(())
     }
 
     pub fn list_envs(&self) -> Result<Vec<Env>> {
-        query_all(&self.conn, "SELECT data FROM envs", [])
+        query_all(&mut self.conn.auto(), "SELECT data FROM envs", &[])
     }
 
     pub fn env_count(&self) -> Result<usize> {
-        let count: i64 = self
-            .conn
-            .query_row("SELECT COUNT(*) FROM envs", [], |row| row.get(0))
-            .c(d!("count envs"))?;
-        Ok(count as usize)
+        count(&self.conn, "envs")
     }
 
     // ── VMs ─────────────────────────────────────────────────────────
 
     pub fn put_vm(&self, vm: &Vm) -> Result<()> {
-        let data = serde_json::to_string(vm).c(d!("serialize VM"))?;
-        self.conn
-            .execute(
-                "INSERT OR REPLACE INTO vms (id, env_id, host_id, data)
-                 VALUES (?1, ?2, ?3, ?4)",
-                rusqlite::params![vm.id, vm.env_id, vm.host_id, data],
-            )
-            .c(d!("put VM"))?;
-        Ok(())
+        put_vm(&mut self.conn.auto(), vm)
     }
 
     pub fn get_vm(&self, id: &str) -> Result<Option<Vm>> {
-        query_one(&self.conn, "SELECT data FROM vms WHERE id = ?1", [id])
+        query_one(
+            &mut self.conn.auto(),
+            "SELECT data FROM vms WHERE id = $1",
+            &[Text(id)],
+        )
     }
 
     pub fn remove_vm(&self, id: &str) -> Result<()> {
         self.conn
-            .execute("DELETE FROM vms WHERE id = ?1", [id])
+            .exec("DELETE FROM vms WHERE id = $1", &[Text(id)])
             .c(d!("remove VM"))?;
         Ok(())
     }
 
     pub fn vm_count(&self) -> Result<usize> {
-        let count: i64 = self
-            .conn
-            .query_row("SELECT COUNT(*) FROM vms", [], |row| row.get(0))
-            .c(d!("count VMs"))?;
-        Ok(count as usize)
+        count(&self.conn, "vms")
     }
 
     pub fn vms_by_env(&self, env_id: &str) -> Result<Vec<Vm>> {
         query_all(
-            &self.conn,
-            "SELECT data FROM vms WHERE env_id = ?1",
-            [env_id],
+            &mut self.conn.auto(),
+            "SELECT data FROM vms WHERE env_id = $1",
+            &[Text(env_id)],
         )
     }
 
     pub fn vms_by_host(&self, host_id: &str) -> Result<Vec<Vm>> {
-        query_all(
-            &self.conn,
-            "SELECT data FROM vms WHERE host_id = ?1",
-            [host_id],
-        )
+        vms_by_host(&mut self.conn.auto(), host_id)
     }
 
     pub fn recovery_hosts(&self) -> Result<Vec<Host>> {
-        recovery_rows(&self.conn, "hosts")
+        recovery_rows(&mut self.conn.auto(), "hosts")
     }
     pub fn recovery_envs(&self) -> Result<Vec<Env>> {
-        recovery_rows(&self.conn, "envs")
+        recovery_rows(&mut self.conn.auto(), "envs")
     }
 
     /// Explicitly forget an unreachable host, retaining an orphan report in the response.
     pub fn detach_host(&self, id: &str) -> Result<Vec<Vm>> {
-        let vms = self.vms_by_host(id)?;
-        let tx = self
-            .conn
-            .unchecked_transaction()
-            .c(d!("detach transaction"))?;
-        for vm in &vms {
-            if let Some(mut env) = self.get_env(&vm.env_id)? {
-                env.vm_ids.retain(|id| !vms.iter().any(|v| &v.id == id));
-                // A retained `deleting` state keeps the controller's cleanup
-                // retry alive for VMs on other hosts; detach only releases
-                // this host's tracking.
-                if env.state != EnvState::Deleting {
-                    env.state = EnvState::Failed;
-                }
-                let note = format!("host {id} detached; guests may still exist on that host");
-                env.error = Some(match env.error {
-                    Some(previous) => format!("{previous}; {note}"),
-                    None => note,
-                });
-                self.put_env(&env)?;
-            }
-        }
         self.conn
-            .execute("DELETE FROM vms WHERE host_id=?1", [id])
-            .c(d!("detach VM tracking"))?;
-        self.remove_host(id)?;
-        tx.commit().c(d!("commit detach"))?;
-        Ok(vms)
+            .tx(|tx| {
+                let vms = vms_by_host(tx, id)?;
+                for vm in &vms {
+                    if let Some(mut env) = get_env(tx, &vm.env_id)? {
+                        env.vm_ids.retain(|id| !vms.iter().any(|v| &v.id == id));
+                        // A retained `deleting` state keeps the controller's cleanup
+                        // retry alive for VMs on other hosts; detach only releases
+                        // this host's tracking.
+                        if env.state != EnvState::Deleting {
+                            env.state = EnvState::Failed;
+                        }
+                        let note =
+                            format!("host {id} detached; guests may still exist on that host");
+                        env.error = Some(match env.error {
+                            Some(previous) => format!("{previous}; {note}"),
+                            None => note,
+                        });
+                        put_env(tx, &env)?;
+                    }
+                }
+                tx.exec("DELETE FROM vms WHERE host_id=$1", &[Text(id)])
+                    .c(d!("detach VM tracking"))?;
+                remove_host(tx, id)?;
+                Ok(vms)
+            })
+            .c(d!("commit detach"))
     }
 
     // ── Aggregate Status ────────────────────────────────────────────
@@ -401,18 +343,74 @@ impl Db {
     }
 }
 
+// ── Statement helpers shared by autocommit and transactions ─────────
+
+fn put_host(sql: &mut dyn Sql, host: &Host) -> Result<()> {
+    let data = serde_json::to_string(host).c(d!("serialize host"))?;
+    sql.upsert("hosts", &[("id", Text(&host.id))], &[("data", Text(&data))])
+        .c(d!("put host"))
+}
+
+fn get_host(sql: &mut dyn Sql, id: &str) -> Result<Option<Host>> {
+    query_one(sql, "SELECT data FROM hosts WHERE id = $1", &[Text(id)])
+}
+
+fn remove_host(sql: &mut dyn Sql, id: &str) -> Result<()> {
+    sql.exec("DELETE FROM hosts WHERE id = $1", &[Text(id)])
+        .c(d!("remove host"))?;
+    Ok(())
+}
+
+fn put_env(sql: &mut dyn Sql, env: &Env) -> Result<()> {
+    let data = serde_json::to_string(env).c(d!("serialize env"))?;
+    sql.upsert("envs", &[("id", Text(&env.id))], &[("data", Text(&data))])
+        .c(d!("put env"))
+}
+
+fn get_env(sql: &mut dyn Sql, id: &str) -> Result<Option<Env>> {
+    query_one(sql, "SELECT data FROM envs WHERE id = $1", &[Text(id)])
+}
+
+fn put_vm(sql: &mut dyn Sql, vm: &Vm) -> Result<()> {
+    let data = serde_json::to_string(vm).c(d!("serialize VM"))?;
+    sql.upsert(
+        "vms",
+        &[("id", Text(&vm.id))],
+        &[
+            ("env_id", Text(&vm.env_id)),
+            ("host_id", Text(&vm.host_id)),
+            ("data", Text(&data)),
+        ],
+    )
+    .c(d!("put VM"))
+}
+
+fn vms_by_host(sql: &mut dyn Sql, host_id: &str) -> Result<Vec<Vm>> {
+    query_all(
+        sql,
+        "SELECT data FROM vms WHERE host_id = $1",
+        &[Text(host_id)],
+    )
+}
+
+fn count(conn: &Session, table: &str) -> Result<usize> {
+    // `table` is a code constant, never user input.
+    let row = conn
+        .first(&format!("SELECT COUNT(*) FROM {table}"), &[])
+        .c(d!(format!("count {table}")))?
+        .ok_or_else(|| eg!(format!("count {table}: no result")))?;
+    Ok(int(&row, 0)? as usize)
+}
+
 // ── Generic Query Helpers ───────────────────────────────────────────
 
-fn recovery_rows<T: serde::de::DeserializeOwned>(conn: &Connection, table: &str) -> Result<Vec<T>> {
-    let mut stmt = conn
-        .prepare(&format!("SELECT id,data FROM {table}"))
-        .c(d!("prepare recovery"))?;
-    let rows = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+fn recovery_rows<T: serde::de::DeserializeOwned>(sql: &mut dyn Sql, table: &str) -> Result<Vec<T>> {
+    let rows = sql
+        .query(&format!("SELECT id,data FROM {table}"), &[])
         .c(d!("read recovery"))?;
     let mut good = Vec::new();
     for row in rows {
-        let (id, data) = row.c(d!("recovery row"))?;
+        let (id, data) = (text(&row, 0)?, text(&row, 1)?);
         match serde_json::from_str(&data) {
             Ok(record) => good.push(record),
             Err(_) => {
@@ -423,64 +421,66 @@ fn recovery_rows<T: serde::de::DeserializeOwned>(conn: &Connection, table: &str)
     Ok(good)
 }
 
-fn query_one<T: serde::de::DeserializeOwned, P: rusqlite::Params>(
-    conn: &Connection,
-    sql: &str,
-    params: P,
+fn query_one<T: serde::de::DeserializeOwned>(
+    sql: &mut dyn Sql,
+    query: &str,
+    params: &[ttcore::state::Param<'_>],
 ) -> Result<Option<T>> {
-    let mut stmt = conn.prepare(sql).c(d!("prepare"))?;
-    let mut rows = stmt.query(params).c(d!("query"))?;
-    match rows.next().c(d!("next"))? {
-        Some(row) => {
-            let data: String = row.get(0).c(d!("get col"))?;
-            let obj: T = serde_json::from_str(&data).c(d!("deserialize"))?;
-            Ok(Some(obj))
-        }
+    match sql.first(query, params)? {
+        Some(row) => Ok(Some(
+            serde_json::from_str(&text(&row, 0)?).c(d!("deserialize"))?,
+        )),
         None => Ok(None),
     }
 }
 
-fn query_all<T: serde::de::DeserializeOwned, P: rusqlite::Params>(
-    conn: &Connection,
-    sql: &str,
-    params: P,
+fn query_all<T: serde::de::DeserializeOwned>(
+    sql: &mut dyn Sql,
+    query: &str,
+    params: &[ttcore::state::Param<'_>],
 ) -> Result<Vec<T>> {
-    let mut stmt = conn.prepare(sql).c(d!("prepare"))?;
-    let rows = stmt
-        .query_map(params, |row| row.get::<_, String>(0))
-        .c(d!("query"))?;
-    let mut result = Vec::new();
-    for row in rows {
-        let data = row.c(d!("read row"))?;
-        let obj: T = serde_json::from_str(&data).c(d!("deserialize"))?;
-        result.push(obj);
-    }
-    Ok(result)
+    sql.query(query, params)?
+        .iter()
+        .map(|row| serde_json::from_str(&text(row, 0)?).c(d!("deserialize")))
+        .collect()
 }
 
 #[cfg(test)]
 mod backup_migration_tests {
     use super::*;
 
+    fn stored_vm(conn: &Session, id: &str) -> String {
+        text(
+            &conn
+                .first("SELECT data FROM vms WHERE id=$1", &[Text(id)])
+                .unwrap()
+                .unwrap(),
+            0,
+        )
+        .unwrap()
+    }
+
     #[test]
     fn migration_assigns_stable_revisions_and_rolls_back_bad_records() {
         for corrupt in [false, true] {
-            let conn = Connection::open_in_memory().unwrap();
-            conn.execute_batch(
-                "CREATE TABLE _meta (key TEXT PRIMARY KEY,value TEXT NOT NULL);
-                INSERT INTO _meta VALUES ('schema_version','4');
-                CREATE TABLE vms (id TEXT PRIMARY KEY,data TEXT NOT NULL);
-                INSERT INTO vms VALUES ('a','{\"id\":\"a\"}');",
-            )
-            .unwrap();
+            let conn = Store::open(":memory:").unwrap().session().unwrap();
+            for ddl in [
+                "CREATE TABLE _meta (key TEXT PRIMARY KEY,value TEXT NOT NULL)",
+                "INSERT INTO _meta (key,value) VALUES ('schema_version','4')",
+                "CREATE TABLE vms (id TEXT PRIMARY KEY,env_id TEXT NOT NULL,host_id TEXT NOT NULL,data TEXT NOT NULL)",
+                "INSERT INTO vms (id,env_id,host_id,data) VALUES ('a','e','h','{\"id\":\"a\"}')",
+            ] {
+                conn.exec(ddl, &[]).unwrap();
+            }
             if corrupt {
-                conn.execute("INSERT INTO vms VALUES ('b','not-json')", [])
-                    .unwrap();
+                conn.exec(
+                    "INSERT INTO vms (id,env_id,host_id,data) VALUES ('b','e','h','not-json')",
+                    &[],
+                )
+                .unwrap();
             }
             let result = Db::migrate(&conn);
-            let saved: String = conn
-                .query_row("SELECT data FROM vms WHERE id='a'", [], |r| r.get(0))
-                .unwrap();
+            let saved = stored_vm(&conn, "a");
             if corrupt {
                 assert!(result.is_err());
                 assert_eq!(Db::get_schema_version(&conn).unwrap(), 4);
@@ -492,10 +492,7 @@ mod backup_migration_tests {
                     uuid::Uuid::parse_str(parsed["backup"]["revision"].as_str().unwrap()).is_ok()
                 );
                 Db::migrate(&conn).unwrap();
-                let again: String = conn
-                    .query_row("SELECT data FROM vms WHERE id='a'", [], |r| r.get(0))
-                    .unwrap();
-                assert_eq!(saved, again);
+                assert_eq!(saved, stored_vm(&conn, "a"));
             }
         }
     }
@@ -617,14 +614,21 @@ mod tests {
         old["engines"] = serde_json::json!(["unsupported-engine"]);
         let original = old.to_string();
         db.conn
-            .execute("UPDATE hosts SET data=?1 WHERE id='host'", [&original])
+            .exec(
+                "UPDATE hosts SET data=$1 WHERE id='host'",
+                &[Text(&original)],
+            )
             .unwrap();
         assert!(db.get_host("host").is_err());
         assert!(db.list_hosts().is_err());
-        let stored: String = db
-            .conn
-            .query_row("SELECT data FROM hosts WHERE id='host'", [], |r| r.get(0))
-            .unwrap();
+        let stored = text(
+            &db.conn
+                .first("SELECT data FROM hosts WHERE id='host'", &[])
+                .unwrap()
+                .unwrap(),
+            0,
+        )
+        .unwrap();
         assert_eq!(stored, original);
         assert_eq!(db.vm_count().unwrap(), host.engines.len());
     }

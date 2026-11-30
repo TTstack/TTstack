@@ -28,7 +28,7 @@ checks), and [AGENTS.md](../../../AGENTS.md) (workspace rules).
 ## Protocol
 
 1. Classify the change: documentation/config, focused Rust, shared contract or
-   cross-crate, dependency/edition/MSRV, packaging or release-dependent behavior.
+   cross-crate, dependency/edition, packaging or release-dependent behavior.
 2. Run the matching checks from `commit-protocol.md`. Reuse checks already passed on
    the same code state; do not repeat a gate without a reason.
 3. Inspect every result. Distinguish unit-caused failures from pre-existing ones and

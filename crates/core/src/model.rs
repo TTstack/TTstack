@@ -1,6 +1,6 @@
 //! Data models for TTstack.
 //!
-//! All persistent types are serde-serializable for use with SQLite storage
+//! All persistent types are serde-serializable for use with the mqlite state store
 //! and JSON API communication.
 
 use serde::{Deserialize, Serialize};

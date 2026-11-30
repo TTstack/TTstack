@@ -10,7 +10,7 @@ pub struct Config {
     #[arg(long, default_value = "0.0.0.0:9200")]
     pub listen: String,
 
-    /// Directory for persistent state (SQLite database).
+    /// Directory for persistent state (mqlite database directories).
     #[arg(long, default_value = "/home/ttstack/ctl")]
     pub data_dir: String,
 

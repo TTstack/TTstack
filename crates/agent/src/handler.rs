@@ -1,4 +1,4 @@
-//! HTTP handlers. Mutations run off the async executor; reads use SQLite snapshots.
+//! HTTP handlers. Mutations run off the async executor; reads use mqlite snapshots.
 use crate::runtime::{self, Runtime};
 use axum::{
     Json,
@@ -12,7 +12,7 @@ use ttcore::{api::*, model::Vm};
 pub struct AgentShared {
     pub backup_settings: (bool, Option<String>),
     pub runtime: Arc<tokio::sync::Mutex<Runtime>>,
-    pub db_path: String,
+    pub store: ttcore::state::Store,
     pub info: AgentInfo,
     pub image_dir: String,
     pub images: RwLock<ImageCatalog>,
@@ -40,9 +40,9 @@ type Reply<T> = (StatusCode, Json<ApiResp<T>>);
 
 /// Yield the host mutation lock between VM observations so queued lifecycle work progresses.
 pub async fn reconcile_once(state: AppState) -> Result<(), String> {
-    let path = state.db_path.clone();
+    let store = state.store.clone();
     let vms = tokio::task::spawn_blocking(move || {
-        runtime::read_recovery_snapshot(&path)
+        runtime::read_recovery_snapshot(&store)
             .map(|(vms, _)| vms)
             .map_err(|e| e.to_string())
     })
@@ -75,7 +75,7 @@ fn failure<T>(e: impl std::fmt::Display) -> Reply<T> {
 
 async fn read_snapshot(state: AppState) -> Result<(AgentInfo, Vec<Vm>), String> {
     tokio::task::spawn_blocking(move || {
-        let vms = runtime::read_vms(&state.db_path).map_err(|e| e.to_string())?;
+        let vms = runtime::read_vms(&state.store).map_err(|e| e.to_string())?;
         let mut info = state.info.clone();
         info.resource = runtime::resources_for(&info.resource, &vms);
         Ok((info, vms))
@@ -130,7 +130,7 @@ pub async fn refresh_images(state: AppState) {
 pub async fn get_info(State(state): State<AppState>) -> impl IntoResponse {
     let snapshot = tokio::task::spawn_blocking(move || {
         let (vms, corrupt) =
-            runtime::read_recovery_snapshot(&state.db_path).map_err(|e| e.to_string())?;
+            runtime::read_recovery_snapshot(&state.store).map_err(|e| e.to_string())?;
         let mut info = state.info.clone();
         info.resource = runtime::resources_for(&info.resource, &vms);
         if corrupt {
@@ -172,7 +172,7 @@ pub async fn list_vms(State(state): State<AppState>) -> impl IntoResponse {
 pub async fn get_vm(State(state): State<AppState>, Path(id): Path<String>) -> impl IntoResponse {
     let query_id = id.clone();
     let result = tokio::task::spawn_blocking(move || {
-        runtime::read_vm(&state.db_path, &query_id).map_err(|e| e.to_string())
+        runtime::read_vm(&state.store, &query_id).map_err(|e| e.to_string())
     })
     .await;
     match result {
@@ -288,7 +288,7 @@ pub async fn get_backup(
     Path(id): Path<String>,
 ) -> axum::response::Response {
     let result = tokio::task::spawn_blocking(move || {
-        let vm = runtime::read_vm(&state.db_path, &id)
+        let vm = runtime::read_vm(&state.store, &id)
             .map_err(|e| e.to_string())?
             .ok_or_else(|| format!("not found: VM {id}"))?;
         let unsupported_reason = ttcore::capability::backup_unsupported(

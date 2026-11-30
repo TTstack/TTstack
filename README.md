@@ -2,7 +2,6 @@
 
 [![CI](https://github.com/TTstack/TTstack/actions/workflows/ci.yml/badge.svg)](https://github.com/TTstack/TTstack/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](Cargo.toml)
 
 TTstack manages VMs and containers across a small fleet of hosts for developers
 and small teams. Its focus is creating environments, accessing them, and reliably
@@ -20,7 +19,7 @@ Primary CI and the supported host commitment remain Linux-only.
 ```text
 tt CLI / Browser → HTTP → tt-ctl → HTTP → tt-agent (one per host)
                           │                 │
-                     SQLite state      SQLite state
+                     mqlite state      mqlite state
                                        engines, disks, networking
 ```
 
@@ -31,7 +30,7 @@ tt CLI / Browser → HTTP → tt-ctl → HTTP → tt-agent (one per host)
 | `tt-agent` | Host-local VM/container lifecycle, storage and networking |
 | `crates/core` | Shared API models, engine, storage and networking implementations |
 
-The Rust workspace uses Tokio/Axum for HTTP and asynchronous coordination, SQLite
+The Rust workspace uses Tokio/Axum for HTTP and asynchronous coordination, embedded mqlite
 for persistent state, and installed hypervisor/container tools to run workloads.
 There is one controller; no separate message queue or database server is required.
 The dashboard covers fleet inventory, scoped host capabilities and basic

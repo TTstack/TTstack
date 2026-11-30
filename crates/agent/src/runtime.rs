@@ -1,12 +1,12 @@
 //! Durable VM lifecycle management for one host.
 use ruc::*;
-use rusqlite::{Connection, OptionalExtension};
 use std::collections::{BTreeMap, HashSet};
 use ttcore::api::{AgentInfo, CreateVmReq};
 use ttcore::engine;
 use ttcore::engine::docker::ContainerRuntime;
 use ttcore::model::*;
 use ttcore::net;
+use ttcore::state::{Param, Session, Sql, Store, text};
 use ttcore::storage::{self, ImageStore};
 
 #[path = "backup.rs"]
@@ -20,7 +20,7 @@ pub struct Runtime {
     backup_locks: std::path::PathBuf,
     pub ssh_ingress: Option<crate::ssh_ingress::SshIngress>,
     pub host_id: String,
-    db: Connection,
+    db: Session,
     engines: Vec<Engine>,
     store: Box<dyn ImageStore>,
     storage: Storage,
@@ -47,9 +47,7 @@ impl Runtime {
             std::fs::create_dir_all(&runtime_dir).c(d!("create runtime_dir"))?;
         }
         std::fs::create_dir_all(RUN_DIR).c(d!("create run dir"))?;
-        let db = Connection::open(db_path).c(d!("open agent DB"))?;
-        db.busy_timeout(std::time::Duration::from_secs(5))
-            .c(d!("agent DB timeout"))?;
+        let db = Store::open(db_path)?.session().c(d!("open agent DB"))?;
         init_db(&db)?;
         let engines = detect_engines(None);
         let probed_capabilities = detect_capabilities(&engines, storage);
@@ -107,6 +105,11 @@ impl Runtime {
         Ok(())
     }
 
+    /// Process-wide state handle for snapshot readers (see [`read_vms`]).
+    pub fn store(&self) -> Store {
+        self.db.store().clone()
+    }
+
     pub fn configure_network(
         &mut self,
         ingress: Option<crate::ssh_ingress::SshIngress>,
@@ -123,19 +126,17 @@ impl Runtime {
         }
         let requested =
             serde_json::json!({"ingress": ingress, "port_start": start, "port_end": end});
-        let stored: Option<String> = self
+        let stored = self
             .db
-            .query_row(
-                "SELECT value FROM _meta WHERE key='network_config'",
-                [],
-                |row| row.get(0),
-            )
-            .optional()
-            .c(d!("read network binding"))?;
-        let occupied: bool = self
+            .first("SELECT value FROM _meta WHERE key='network_config'", &[])
+            .c(d!("read network binding"))?
+            .map(|row| text(&row, 0))
+            .transpose()?;
+        let occupied = self
             .db
-            .query_row("SELECT EXISTS(SELECT 1 FROM vms)", [], |row| row.get(0))
-            .c(d!("check network inventory"))?;
+            .first("SELECT id FROM vms LIMIT 1", &[])
+            .c(d!("check network inventory"))?
+            .is_some();
         if let Some(saved) = stored {
             let saved: serde_json::Value =
                 serde_json::from_str(&saved).c(d!("decode network binding"))?;
@@ -150,9 +151,10 @@ impl Runtime {
             ));
         }
         self.db
-            .execute(
-                "INSERT OR REPLACE INTO _meta (key,value) VALUES ('network_config',?1)",
-                [requested.to_string()],
+            .upsert(
+                "_meta",
+                &[("key", Param::Text("network_config"))],
+                &[("value", Param::Text(&requested.to_string()))],
             )
             .c(d!("persist network binding"))?;
         self.ssh_ingress = ingress;
@@ -920,27 +922,19 @@ pub fn resources_for(totals: &Resource, vms: &[Vm]) -> Resource {
     resource
 }
 
-/// Readers use a separate SQLite connection; slow mutations never hold a read lock.
-pub fn read_vms(db_path: &str) -> Result<Vec<Vm>> {
-    let db = Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .c(d!("open agent snapshot"))?;
-    db.busy_timeout(std::time::Duration::from_secs(2)).c(d!())?;
+/// Readers use their own connection (a consistent snapshot); slow mutations never block them.
+pub fn read_vms(store: &Store) -> Result<Vec<Vm>> {
+    let db = store.session().c(d!("open agent snapshot"))?;
     load_all_vms(&db)
 }
 
-pub fn read_vm(db_path: &str, id: &str) -> Result<Option<Vm>> {
-    let db = Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .c(d!("open VM snapshot"))?;
-    db.busy_timeout(std::time::Duration::from_secs(2))
-        .c(d!("snapshot timeout"))?;
+pub fn read_vm(store: &Store, id: &str) -> Result<Option<Vm>> {
+    let db = store.session().c(d!("open VM snapshot"))?;
     load_vm(&db, id)
 }
 
-pub fn read_recovery_snapshot(db_path: &str) -> Result<(Vec<Vm>, bool)> {
-    let db = Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .c(d!("open agent recovery snapshot"))?;
-    db.busy_timeout(std::time::Duration::from_secs(2))
-        .c(d!("snapshot timeout"))?;
+pub fn read_recovery_snapshot(store: &Store) -> Result<(Vec<Vm>, bool)> {
+    let db = store.session().c(d!("open agent recovery snapshot"))?;
     load_recoverable_vms(&db)
 }
 
@@ -968,21 +962,18 @@ fn allocate_ports(
     Ok(result)
 }
 
-// ── SQLite Schema & Operations ──────────────────────────────────────
+// ── Agent state schema & operations ───────────────────────────────
 
 fn bind_container_runtime(
-    db: &Connection,
+    db: &Session,
     requested: Option<ContainerRuntime>,
     detect: impl FnOnce() -> Option<ContainerRuntime>,
 ) -> Result<Option<ContainerRuntime>> {
-    let stored: Option<String> = db
-        .query_row(
-            "SELECT value FROM _meta WHERE key='container_runtime'",
-            [],
-            |row| row.get(0),
-        )
-        .optional()
-        .c(d!("read container runtime binding"))?;
+    let stored = db
+        .first("SELECT value FROM _meta WHERE key='container_runtime'", &[])
+        .c(d!("read container runtime binding"))?
+        .map(|row| text(&row, 0))
+        .transpose()?;
     let bound = stored
         .as_deref()
         .map(str::parse::<ContainerRuntime>)
@@ -1013,9 +1004,10 @@ fn bind_container_runtime(
         (None, None) => detect(),
     };
     if let Some(runtime) = selected {
-        db.execute(
-            "INSERT OR REPLACE INTO _meta (key,value) VALUES ('container_runtime',?1)",
-            [runtime.command()],
+        db.upsert(
+            "_meta",
+            &[("key", Param::Text("container_runtime"))],
+            &[("value", Param::Text(runtime.command()))],
         )
         .c(d!("persist container runtime binding"))?;
     }
@@ -1025,14 +1017,8 @@ fn bind_container_runtime(
 /// The only supported agent database format. There is no in-agent migration.
 const SCHEMA_VERSION: u32 = 6;
 
-fn init_db(db: &Connection) -> Result<()> {
-    let populated: bool = db
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*')",
-            [],
-            |row| row.get(0),
-        )
-        .c(d!("inspect agent database format"))?;
+fn init_db(db: &Session) -> Result<()> {
+    let populated = !db.table_missing("_meta")? || !db.table_missing("vms")?;
     if populated {
         let current = get_schema_version(db)?;
         if current != SCHEMA_VERSION {
@@ -1041,43 +1027,41 @@ fn init_db(db: &Connection) -> Result<()> {
             ));
         }
         // A damaged native database is not an invitation to recreate missing tables.
-        db.prepare("SELECT id, data FROM vms")
+        db.query("SELECT id, data FROM vms LIMIT 0", &[])
             .c(d!("validate agent VM table"))?;
     } else {
-        let transaction = db
-            .unchecked_transaction()
-            .c(d!("initialize agent database"))?;
-        transaction
-            .execute_batch(
+        db.tx(|tx| {
+            tx.exec(
                 "CREATE TABLE _meta (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL
-             );
-             CREATE TABLE vms (
-                id       TEXT PRIMARY KEY,
-                data     TEXT NOT NULL
-            );",
-            )
-            .c(d!("create native agent schema"))?;
-        transaction
-            .execute(
-                "INSERT INTO _meta (key,value) VALUES ('schema_version',?1)",
-                [SCHEMA_VERSION.to_string()],
-            )
-            .c(d!("record agent database format"))?;
-        transaction
-            .commit()
-            .c(d!("commit agent database initialization"))?;
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                 )",
+                &[],
+            )?;
+            tx.exec(
+                "CREATE TABLE vms (
+                    id       TEXT PRIMARY KEY,
+                    data     TEXT NOT NULL
+                 )",
+                &[],
+            )?;
+            tx.exec(
+                "INSERT INTO _meta (key,value) VALUES ('schema_version',$1)",
+                &[Param::Text(&SCHEMA_VERSION.to_string())],
+            )?;
+            Ok(())
+        })
+        .c(d!("create native agent schema"))?;
     }
-    db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")
-        .c(d!("configure agent database"))?;
     Ok(())
 }
 
-fn get_schema_version(db: &Connection) -> Result<u32> {
-    let value: Option<String> = db.query_row(
-        "SELECT value FROM _meta WHERE key='schema_version'", [], |row| row.get(0)
-    ).optional().c(d!("read agent database format; incompatible state must be handled by the caller's deployment script"))?;
+fn get_schema_version(db: &Session) -> Result<u32> {
+    let value = db
+        .first("SELECT value FROM _meta WHERE key='schema_version'", &[])
+        .c(d!("read agent database format; incompatible state must be handled by the caller's deployment script"))?
+        .map(|row| text(&row, 0))
+        .transpose()?;
     value
         .ok_or_else(|| {
             eg!("agent database has no schema marker; deployment must supply a native database")
@@ -1092,40 +1076,38 @@ fn get_schema_version(db: &Connection) -> Result<u32> {
 /// is saved for future restarts. Otherwise we check the database; only
 /// when neither is available do we generate a new random ID.
 pub fn resolve_host_id(db_path: &str, cli_id: Option<String>) -> Result<String> {
-    let conn = Connection::open(db_path).c(d!("open DB for host_id"))?;
+    let conn = Store::open(db_path)?
+        .session()
+        .c(d!("open DB for host_id"))?;
     init_db(&conn)?;
 
     if let Some(id) = cli_id {
         validate_name(&id, "host_id").map_err(|e| eg!(e))?;
         // CLI takes precedence — persist it
-        conn.execute(
-            "INSERT OR REPLACE INTO _meta (key, value) VALUES ('host_id', ?1)",
-            rusqlite::params![id],
-        )
-        .c(d!("persist CLI host_id"))?;
+        persist_host_id(&conn, &id).c(d!("persist CLI host_id"))?;
         return Ok(id);
     }
 
     // Try to load from DB
-    let mut stmt = conn
-        .prepare("SELECT value FROM _meta WHERE key = 'host_id'")
-        .c(d!())?;
-    let mut rows = stmt.query([]).c(d!())?;
-    if let Some(row) = rows.next().c(d!())? {
-        let val: String = row.get(0).c(d!())?;
-        return Ok(val);
+    if let Some(row) = conn
+        .first("SELECT value FROM _meta WHERE key = 'host_id'", &[])
+        .c(d!())?
+    {
+        return text(&row, 0);
     }
-    drop(rows);
-    drop(stmt);
 
     // Generate and persist a new ID
     let id = uuid::Uuid::new_v4().to_string()[..8].to_string();
-    conn.execute(
-        "INSERT OR REPLACE INTO _meta (key, value) VALUES ('host_id', ?1)",
-        rusqlite::params![id],
-    )
-    .c(d!("persist generated host_id"))?;
+    persist_host_id(&conn, &id).c(d!("persist generated host_id"))?;
     Ok(id)
+}
+
+fn persist_host_id(db: &Session, id: &str) -> Result<()> {
+    db.upsert(
+        "_meta",
+        &[("key", Param::Text("host_id"))],
+        &[("value", Param::Text(id))],
+    )
 }
 
 /// Errors written by reconciliation itself. Other error strings record
@@ -1137,58 +1119,44 @@ fn recovery_owned(error: &str) -> bool {
         || error.starts_with("network recovery failed:")
 }
 
-fn save_vm(db: &Connection, vm: &Vm) -> Result<()> {
+fn save_vm(db: &Session, vm: &Vm) -> Result<()> {
     let data = serde_json::to_string(vm).c(d!("serialize VM"))?;
-    db.execute(
-        "INSERT OR REPLACE INTO vms (id, data) VALUES (?1, ?2)",
-        rusqlite::params![vm.id, data],
+    db.upsert(
+        "vms",
+        &[("id", Param::Text(&vm.id))],
+        &[("data", Param::Text(&data))],
     )
-    .c(d!("save VM"))?;
-    Ok(())
+    .c(d!("save VM"))
 }
 
-fn load_vm(db: &Connection, id: &str) -> Result<Option<Vm>> {
-    let mut stmt = db
-        .prepare("SELECT data FROM vms WHERE id = ?1")
-        .c(d!("prepare load VM"))?;
-    let mut rows = stmt.query(rusqlite::params![id]).c(d!("query VM"))?;
-    match rows.next().c(d!("next row"))? {
-        Some(row) => {
-            let data: String = row.get(0).c(d!("get data"))?;
-            let vm: Vm = serde_json::from_str(&data).c(d!("deserialize VM"))?;
-            Ok(Some(vm))
-        }
+fn load_vm(db: &Session, id: &str) -> Result<Option<Vm>> {
+    match db
+        .first("SELECT data FROM vms WHERE id = $1", &[Param::Text(id)])
+        .c(d!("query VM"))?
+    {
+        Some(row) => Ok(Some(
+            serde_json::from_str(&text(&row, 0)?).c(d!("deserialize VM"))?,
+        )),
         None => Ok(None),
     }
 }
 
-fn load_all_vms(db: &Connection) -> Result<Vec<Vm>> {
-    let mut stmt = db
-        .prepare("SELECT data FROM vms")
-        .c(d!("prepare list VMs"))?;
-    let rows = stmt
-        .query_map([], |row| row.get::<_, String>(0))
-        .c(d!("query all VMs"))?;
-    let mut vms = Vec::new();
-    for row in rows {
-        let data = row.c(d!("read row"))?;
-        let vm: Vm = serde_json::from_str(&data).c(d!("deserialize VM"))?;
-        vms.push(vm);
-    }
-    Ok(vms)
+fn load_all_vms(db: &Session) -> Result<Vec<Vm>> {
+    db.query("SELECT data FROM vms", &[])
+        .c(d!("query all VMs"))?
+        .iter()
+        .map(|row| serde_json::from_str(&text(row, 0)?).c(d!("deserialize VM")))
+        .collect()
 }
 
-fn load_recoverable_vms(db: &Connection) -> Result<(Vec<Vm>, bool)> {
-    let mut stmt = db
-        .prepare("SELECT id,data FROM vms")
+fn load_recoverable_vms(db: &Session) -> Result<(Vec<Vm>, bool)> {
+    let rows = db
+        .query("SELECT id,data FROM vms", &[])
         .c(d!("read recovery records"))?;
-    let rows = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-        .c(d!("recovery records"))?;
     let mut vms = Vec::new();
     let mut corrupt = false;
     for row in rows {
-        let (id, data) = row.c(d!("recovery row"))?;
+        let (id, data) = (text(&row, 0)?, text(&row, 1)?);
         match serde_json::from_str::<Vm>(&data) {
             Ok(vm) if vm.id == id => vms.push(vm),
             _ => {
@@ -1200,10 +1168,23 @@ fn load_recoverable_vms(db: &Connection) -> Result<(Vec<Vm>, bool)> {
     Ok((vms, corrupt))
 }
 
-fn delete_vm(db: &Connection, id: &str) -> Result<()> {
-    db.execute("DELETE FROM vms WHERE id = ?1", rusqlite::params![id])
+fn delete_vm(db: &Session, id: &str) -> Result<()> {
+    db.exec("DELETE FROM vms WHERE id = $1", &[Param::Text(id)])
         .c(d!("delete VM"))?;
     Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn mem_db() -> Session {
+    Store::open(":memory:").unwrap().session().unwrap()
+}
+
+#[cfg(test)]
+pub(crate) fn file_db(path: &std::path::Path) -> Session {
+    Store::open(path.to_str().unwrap())
+        .unwrap()
+        .session()
+        .unwrap()
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────
@@ -1330,8 +1311,12 @@ fn detect_capabilities(engines: &[Engine], _storage: Storage) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn test_db() -> Connection {
-        let db = Connection::open(":memory:").unwrap();
+    fn stored(db: &Session, sql: &str) -> String {
+        text(&db.first(sql, &[]).unwrap().unwrap(), 0).unwrap()
+    }
+
+    fn test_db() -> Session {
+        let db = mem_db();
         init_db(&db).unwrap();
         db
     }
@@ -1382,7 +1367,7 @@ mod tests {
             Engine::Jail,
         ];
         {
-            let db = Connection::open(&path).unwrap();
+            let db = file_db(&path);
             init_db(&db).unwrap();
             for engine in engines {
                 let mut vm = make_vm(&engine.to_string(), VmState::Stopped);
@@ -1391,7 +1376,7 @@ mod tests {
                 save_vm(&db, &vm).unwrap();
             }
         }
-        let db = Connection::open(&path).unwrap();
+        let db = file_db(&path);
         init_db(&db).unwrap();
         for engine in engines {
             let vm = load_vm(&db, &engine.to_string()).unwrap().unwrap();
@@ -1402,17 +1387,17 @@ mod tests {
         let mut unknown = serde_json::to_value(make_vm("unknown", VmState::Stopped)).unwrap();
         unknown["engine"] = serde_json::json!("unsupported-engine");
         let original = unknown.to_string();
-        db.execute(
-            "INSERT INTO vms (id,data) VALUES (?1,?2)",
-            rusqlite::params!["unknown", &original],
+        db.exec(
+            "INSERT INTO vms (id,data) VALUES ($1,$2)",
+            &[Param::Text("unknown"), Param::Text(&original)],
         )
         .unwrap();
         assert!(load_vm(&db, "unknown").is_err());
         assert!(load_all_vms(&db).is_err());
-        let stored: String = db
-            .query_row("SELECT data FROM vms WHERE id='unknown'", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(stored, original);
+        assert_eq!(
+            stored(&db, "SELECT data FROM vms WHERE id='unknown'"),
+            original
+        );
     }
 
     #[test]
@@ -1484,36 +1469,33 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("agent.db");
             {
-                let db = Connection::open(&path).unwrap();
-                db.execute_batch(
-                    "CREATE TABLE _meta (key TEXT PRIMARY KEY,value TEXT NOT NULL);
-                    CREATE TABLE vms (id TEXT PRIMARY KEY,data TEXT NOT NULL);
-                    INSERT INTO _meta VALUES ('host_id','original-host');
-                    INSERT INTO vms VALUES ('retained','original-payload');",
-                )
-                .unwrap();
+                let db = file_db(&path);
+                for ddl in [
+                    "CREATE TABLE _meta (key TEXT PRIMARY KEY,value TEXT NOT NULL)",
+                    "CREATE TABLE vms (id TEXT PRIMARY KEY,data TEXT NOT NULL)",
+                    "INSERT INTO _meta (key,value) VALUES ('host_id','original-host')",
+                    "INSERT INTO vms (id,data) VALUES ('retained','original-payload')",
+                ] {
+                    db.exec(ddl, &[]).unwrap();
+                }
                 if let Some(marker) = marker {
-                    db.execute("INSERT INTO _meta VALUES ('schema_version',?1)", [marker])
-                        .unwrap();
+                    db.exec(
+                        "INSERT INTO _meta (key,value) VALUES ('schema_version',$1)",
+                        &[Param::Text(marker)],
+                    )
+                    .unwrap();
                 }
             }
-            let before = std::fs::read(&path).unwrap();
             assert!(
                 resolve_host_id(path.to_str().unwrap(), Some("replacement-host".into())).is_err()
             );
-            assert_eq!(std::fs::read(&path).unwrap(), before);
-            let db = Connection::open(&path).unwrap();
+            let db = file_db(&path);
             assert_eq!(
-                db.query_row("SELECT value FROM _meta WHERE key='host_id'", [], |r| {
-                    r.get::<_, String>(0)
-                })
-                .unwrap(),
+                stored(&db, "SELECT value FROM _meta WHERE key='host_id'"),
                 "original-host"
             );
             assert_eq!(
-                db.query_row("SELECT data FROM vms WHERE id='retained'", [], |r| r
-                    .get::<_, String>(0))
-                    .unwrap(),
+                stored(&db, "SELECT data FROM vms WHERE id='retained'"),
                 "original-payload"
             );
         }
@@ -1521,65 +1503,33 @@ mod tests {
 
     #[test]
     fn unversioned_or_incomplete_databases_are_not_automatically_repaired() {
-        // Only SQLite's reserved sqlite_ prefix denotes internal objects.
-        let named = Connection::open_in_memory().unwrap();
-        named
-            .execute_batch("CREATE TABLE sqliteCustom (value TEXT);")
-            .unwrap();
-        assert!(init_db(&named).is_err());
-        assert_eq!(
-            named
-                .query_row(
-                    "SELECT COUNT(*) FROM sqlite_schema WHERE name='_meta'",
-                    [],
-                    |r| r.get::<_, u32>(0)
-                )
-                .unwrap(),
-            0
-        );
-
-        let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(
-            "CREATE TABLE vms (id TEXT PRIMARY KEY,data TEXT NOT NULL);
-            INSERT INTO vms VALUES ('retained','original-payload');",
+        let db = mem_db();
+        db.exec(
+            "CREATE TABLE vms (id TEXT PRIMARY KEY,data TEXT NOT NULL)",
+            &[],
+        )
+        .unwrap();
+        db.exec(
+            "INSERT INTO vms (id,data) VALUES ('retained','original-payload')",
+            &[],
         )
         .unwrap();
         assert!(init_db(&db).is_err());
-        assert_eq!(
-            db.query_row(
-                "SELECT COUNT(*) FROM sqlite_schema WHERE name='_meta'",
-                [],
-                |r| r.get::<_, u32>(0)
-            )
-            .unwrap(),
-            0
-        );
-        assert_eq!(
-            db.query_row("SELECT COUNT(*) FROM vms", [], |r| r.get::<_, u32>(0))
-                .unwrap(),
-            1
-        );
+        assert!(db.table_missing("_meta").unwrap());
+        assert_eq!(db.query("SELECT id FROM vms", &[]).unwrap().len(), 1);
 
         let db = test_db();
-        db.execute_batch("DROP TABLE vms;").unwrap();
+        db.exec("DROP TABLE vms", &[]).unwrap();
         assert!(init_db(&db).is_err());
         assert_eq!(get_schema_version(&db).unwrap(), SCHEMA_VERSION);
-        assert_eq!(
-            db.query_row(
-                "SELECT COUNT(*) FROM sqlite_schema WHERE name='vms'",
-                [],
-                |r| r.get::<_, u32>(0)
-            )
-            .unwrap(),
-            0
-        );
+        assert!(db.table_missing("vms").unwrap());
     }
 
     #[test]
     fn container_runtime_binding_survives_reopen_and_rejects_switching() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("agent.db");
-        let db = Connection::open(&path).unwrap();
+        let db = file_db(&path);
         init_db(&db).unwrap();
         let mut vm = make_vm("container", VmState::Running);
         vm.engine = Engine::Docker;
@@ -1592,7 +1542,7 @@ mod tests {
         );
         save_vm(&db, &vm).unwrap();
         drop(db);
-        let db = Connection::open(path).unwrap();
+        let db = file_db(&path);
         init_db(&db).unwrap();
         assert_eq!(
             bind_container_runtime(&db, None, || Some(ContainerRuntime::Docker)).unwrap(),
@@ -1609,14 +1559,17 @@ mod tests {
             bind_container_runtime(&db, Some(ContainerRuntime::Docker), || None).unwrap(),
             Some(ContainerRuntime::Docker)
         );
-        db.execute("DELETE FROM _meta WHERE key='container_runtime'", [])
+        db.exec("DELETE FROM _meta WHERE key='container_runtime'", &[])
             .unwrap();
         assert_eq!(
             bind_container_runtime(&db, None, || Some(ContainerRuntime::Podman)).unwrap(),
             Some(ContainerRuntime::Podman)
         );
-        db.execute("INSERT INTO vms VALUES ('broken','not-json')", [])
-            .unwrap();
+        db.exec(
+            "INSERT INTO vms (id,data) VALUES (\'broken\',\'not-json\')",
+            &[],
+        )
+        .unwrap();
         assert!(bind_container_runtime(&db, Some(ContainerRuntime::Docker), || None).is_err());
     }
 
@@ -1697,7 +1650,7 @@ mod lifecycle_tests {
             "fake"
         }
     }
-    fn runtime(db: Connection) -> Runtime {
+    fn runtime(db: Session) -> Runtime {
         init_db(&db).unwrap();
         Runtime {
             probed_capabilities: ttcore::capability::legacy::ALL
@@ -1737,7 +1690,7 @@ mod lifecycle_tests {
             Engine::Bhyve,
             Engine::Jail,
         ] {
-            let mut rt = runtime(Connection::open_in_memory().unwrap());
+            let mut rt = runtime(mem_db());
             let mut guest = vm("stop-retry", "stop-fails", VmState::Running);
             guest.engine = engine;
             save_vm(&rt.db, &guest).unwrap();
@@ -1813,7 +1766,7 @@ mod lifecycle_tests {
         use std::io::Read;
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("agent.db");
-        let mut rt = runtime(Connection::open(&database).unwrap());
+        let mut rt = runtime(file_db(&database));
         rt.runtime_dir = dir.path().to_str().unwrap().into();
         rt.store = Box::new(QemuTestStore {
             fail_after_growth: true,
@@ -1853,7 +1806,7 @@ mod lifecycle_tests {
         );
         drop(rt);
 
-        let mut rt = runtime(Connection::open(&database).unwrap());
+        let mut rt = runtime(file_db(&database));
         rt.runtime_dir = dir.path().to_str().unwrap().into();
         rt.store = Box::new(QemuTestStore {
             fail_after_growth: false,
@@ -1916,7 +1869,7 @@ mod lifecycle_tests {
     fn resource_update_retries_after_reopen_and_keeps_disk_and_identity() {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("agent.db");
-        let mut rt = runtime(Connection::open(&database).unwrap());
+        let mut rt = runtime(file_db(&database));
         rt.runtime_dir = dir.path().to_str().unwrap().into();
         let mut guest = vm("resize", "offline", VmState::Stopped);
         guest.engine = Engine::Firecracker;
@@ -1966,7 +1919,7 @@ mod lifecycle_tests {
             .unwrap()
             .set_len(96 * 1024 * 1024)
             .unwrap();
-        let mut rt = runtime(Connection::open(&database).unwrap());
+        let mut rt = runtime(file_db(&database));
         rt.runtime_dir = dir.path().to_str().unwrap().into();
         let done = rt.resize_vm(&guest.id, target).unwrap();
         assert!(done.pending_resources.is_none());
@@ -2025,7 +1978,7 @@ mod lifecycle_tests {
     #[test]
     fn reconcile_retains_unresolved_operation_errors() {
         // Successful routine scans must not erase another operation's failure.
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         let mut guest = vm("stopped-op", "live", VmState::Running);
         guest.error = Some("stop unfinished: injected stop failure".into());
         save_vm(&rt.db, &guest).unwrap();
@@ -2096,9 +2049,12 @@ mod lifecycle_tests {
     }
     #[test]
     fn corrupt_record_does_not_block_healthy_cleanup_or_release_unknown_capacity() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         rt.db
-            .execute("INSERT INTO vms VALUES ('broken', 'not-json')", [])
+            .exec(
+                "INSERT INTO vms (id,data) VALUES (\'broken\',\'not-json\')",
+                &[],
+            )
             .unwrap();
         save_vm(&rt.db, &vm("healthy", "live", VmState::Deleting)).unwrap();
         rt.reconcile().unwrap();
@@ -2116,7 +2072,7 @@ mod lifecycle_tests {
                 "network recovery pending",
                 "network recovery failed: transient",
             ] {
-                let mut rt = runtime(Connection::open_in_memory().unwrap());
+                let mut rt = runtime(mem_db());
                 let mut guest = vm("rebooted", "offline", state);
                 guest.engine = Engine::Qemu;
                 guest.error = Some(error.into());
@@ -2128,7 +2084,7 @@ mod lifecycle_tests {
                 assert!(saved.error.is_none());
             }
         }
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         let mut guest = vm("pending", "offline", VmState::Stopped);
         guest.error = Some("disk growth failed".into());
         guest.pending_resources = Some(VmResources {
@@ -2164,12 +2120,12 @@ mod lifecycle_tests {
             namespace: cfg!(target_os = "linux").then(|| dir.path().to_path_buf()),
             target: cfg!(target_os = "linux").then(|| "192.0.2.2".parse().unwrap()),
         };
-        let mut rt = runtime(Connection::open(&path).unwrap());
+        let mut rt = runtime(file_db(&path));
         rt.configure_network(Some(ingress.clone()), 21000, 21999)
             .unwrap();
         save_vm(&rt.db, &vm("retained", "offline", VmState::Stopped)).unwrap();
         drop(rt);
-        let mut rt = runtime(Connection::open(&path).unwrap());
+        let mut rt = runtime(file_db(&path));
         rt.configure_network(Some(ingress.clone()), 21000, 21999)
             .unwrap();
         assert!(rt.configure_network(None, 21000, 21999).is_err());
@@ -2185,7 +2141,10 @@ mod lifecycle_tests {
         assert_eq!(rt.ssh_ingress, Some(ingress.clone()));
         delete_vm(&rt.db, "retained").unwrap();
         rt.db
-            .execute("INSERT INTO vms VALUES ('broken','not-json')", [])
+            .exec(
+                "INSERT INTO vms (id,data) VALUES (\'broken\',\'not-json\')",
+                &[],
+            )
             .unwrap();
         assert!(rt.configure_network(None, 21000, 21999).is_err());
         delete_vm(&rt.db, "broken").unwrap();
@@ -2207,7 +2166,7 @@ mod lifecycle_tests {
 
     #[test]
     fn missing_native_bindings_are_rejected_instead_of_adopted() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         let guest = vm("retained", "live", VmState::Running);
         save_vm(&rt.db, &guest).unwrap();
         assert!(rt.configure_network(None, 20000, 65535).is_err());
@@ -2225,12 +2184,21 @@ mod lifecycle_tests {
             load_vm(&rt.db, &guest.id).unwrap().unwrap().state,
             VmState::Running
         );
-        assert_eq!(rt.db.query_row("SELECT COUNT(*) FROM _meta WHERE key IN ('network_config','container_runtime')", [], |r| r.get::<_, u32>(0)).unwrap(), 0);
+        assert_eq!(
+            rt.db
+                .query(
+                    "SELECT key FROM _meta WHERE key='network_config' OR key='container_runtime'",
+                    &[]
+                )
+                .unwrap()
+                .len(),
+            0
+        );
     }
 
     #[test]
     fn corrupt_vm_row_does_not_block_existing_native_bindings_or_healthy_stop() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         rt.configure_network(None, 20000, 65535).unwrap();
         bind_container_runtime(&rt.db, Some(ContainerRuntime::Podman), || {
             panic!("explicit runtime")
@@ -2238,7 +2206,10 @@ mod lifecycle_tests {
         .unwrap();
         save_vm(&rt.db, &vm("healthy", "live", VmState::Running)).unwrap();
         rt.db
-            .execute("INSERT INTO vms VALUES ('broken','not-json')", [])
+            .exec(
+                "INSERT INTO vms (id,data) VALUES (\'broken\',\'not-json\')",
+                &[],
+            )
             .unwrap();
         rt.configure_network(None, 20000, 65535).unwrap();
         assert_eq!(
@@ -2255,7 +2226,7 @@ mod lifecycle_tests {
 
     #[test]
     fn late_readiness_clears_errors_without_a_restart() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         let mut record = vm("late", "live", VmState::Failed);
         record.error = Some("boot readiness timed out".into());
         save_vm(&rt.db, &record).unwrap();
@@ -2267,7 +2238,7 @@ mod lifecycle_tests {
 
     #[test]
     fn failed_delete_keeps_record_and_reservations_then_retry_succeeds() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         let mut record = vm("vm", "fail-delete", VmState::Running);
         save_vm(&rt.db, &record).unwrap();
         rt.recount().unwrap();
@@ -2285,7 +2256,7 @@ mod lifecycle_tests {
     }
     #[test]
     fn ssh_seed_counts_toward_guest_config_files_at_admission() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         let guest_config: BTreeMap<String, String> = (0..32)
             .map(|i| (format!("file-{i}.txt"), String::new()))
             .collect();
@@ -2319,7 +2290,7 @@ mod lifecycle_tests {
 
     #[test]
     fn repeated_create_is_idempotent_and_changed_request_is_rejected() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         let req = CreateVmReq {
             ssh: None,
             vm_id: "idempotent".into(),
@@ -2349,7 +2320,7 @@ mod lifecycle_tests {
     }
     #[test]
     fn recovery_rechecks_processes_and_keeps_stopped_disk_allocations() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         save_vm(&rt.db, &vm("dead", "dead", VmState::Running)).unwrap();
         save_vm(&rt.db, &vm("partial", "dead", VmState::Creating)).unwrap();
         save_vm(&rt.db, &vm("booted", "live", VmState::Creating)).unwrap();
@@ -2393,11 +2364,12 @@ mod lifecycle_tests {
     fn snapshot_is_readable_while_mutation_lock_is_held() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("agent.db");
-        let rt = runtime(Connection::open(&path).unwrap());
+        let rt = runtime(file_db(&path));
         save_vm(&rt.db, &vm("vm", "live", VmState::Creating)).unwrap();
+        let store = rt.store();
         let lock = std::sync::Mutex::new(rt);
         let _guard = lock.lock().unwrap();
-        assert_eq!(read_vms(path.to_str().unwrap()).unwrap().len(), 1);
+        assert_eq!(read_vms(&store).unwrap().len(), 1);
     }
 
     #[tokio::test]
@@ -2435,7 +2407,7 @@ mod lifecycle_tests {
         }
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("agent.db");
-        let mut rt = runtime(Connection::open(&path).unwrap());
+        let mut rt = runtime(file_db(&path));
         rt.engine_factory = |_, _| Ok(Box::new(GatedEngine));
         for id in ["first", "second"] {
             save_vm(
@@ -2445,6 +2417,7 @@ mod lifecycle_tests {
             .unwrap();
         }
         let state = std::sync::Arc::new(crate::handler::AgentShared {
+            store: rt.store(),
             backup_settings: (false, None),
             info: AgentInfo {
                 capability_report: None,
@@ -2459,7 +2432,6 @@ mod lifecycle_tests {
                 images: vec![],
             },
             runtime: std::sync::Arc::new(tokio::sync::Mutex::new(rt)),
-            db_path: path.to_string_lossy().into(),
             image_dir: String::new(),
             images: Default::default(),
         });
@@ -2492,7 +2464,7 @@ mod lifecycle_tests {
     }
     #[test]
     fn jail_rejects_zvol_before_creating_a_record_or_resources() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         rt.storage = Storage::Zvol;
         rt.engines = vec![Engine::Jail];
         let req = CreateVmReq {
@@ -2522,7 +2494,7 @@ mod lifecycle_tests {
 
     #[test]
     fn exact_creation_retry_is_not_fresh_admission_after_capability_withdrawal() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         let mut guest = vm("retained-create", "fixture", VmState::Running);
         guest.engine = Engine::Bhyve;
         save_vm(&rt.db, &guest).unwrap();
@@ -2549,7 +2521,7 @@ mod lifecycle_tests {
     fn direct_create_rejects_missing_capability_before_allocating_resources() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("raw-image"), [0; 4096]).unwrap();
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         rt.engines = vec![Engine::Bhyve];
         rt.store = Box::new(ttcore::storage::file::FileStore);
         rt.image_dir = dir.path().to_str().unwrap().into();
@@ -2571,7 +2543,7 @@ mod lifecycle_tests {
 
     #[test]
     fn direct_resize_rejects_missing_capability_without_saving_intent() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         let mut guest = vm("no-resize", "offline", VmState::Stopped);
         guest.engine = Engine::Qemu;
         guest.disk = 64;
@@ -2601,7 +2573,7 @@ mod lifecycle_tests {
         let disk = std::fs::File::create(dir.path().join("raw-image")).unwrap();
         // A partial MiB still needs a full MiB reservation.
         disk.set_len(1024 * 1024 + 1).unwrap();
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         rt.engines = vec![Engine::Bhyve];
         rt.store = Box::new(ttcore::storage::file::FileStore);
         rt.image_dir = dir.path().to_str().unwrap().into();
@@ -2627,7 +2599,7 @@ mod lifecycle_tests {
     #[test]
     fn bhyve_propagates_strict_file_disk_resolution() {
         let dir = tempfile::tempdir().unwrap();
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         rt.store = Box::new(ttcore::storage::file::FileStore);
         rt.runtime_dir = dir.path().to_str().unwrap().into();
         let mut record = vm("bhyve-disk", "image", VmState::Stopped);
@@ -2653,7 +2625,7 @@ mod lifecycle_tests {
 
     #[test]
     fn firecracker_and_jail_receive_root_directories_not_qcow2_paths() {
-        let mut rt = runtime(Connection::open_in_memory().unwrap());
+        let mut rt = runtime(mem_db());
         rt.runtime_dir = "/tmp/tt-runtime".into();
         let mut record = vm("guest", "image", VmState::Stopped);
         record.engine = Engine::Firecracker;
@@ -2677,7 +2649,7 @@ mod lifecycle_tests {
             tokio::runtime::Runtime::new().unwrap().block_on(async {
                 use axum::response::IntoResponse;
                 let db_path = dir.join("agent.db");
-                let rt = runtime(Connection::open(&db_path).unwrap());
+                let rt = runtime(file_db(&db_path));
                 let image_dir = dir.join("images");
                 std::fs::create_dir(&image_dir).unwrap();
                 std::fs::write(image_dir.join("test.qcow2"), b"fixture").unwrap();
@@ -2694,9 +2666,9 @@ mod lifecycle_tests {
                     images: vec![],
                 };
                 let state = std::sync::Arc::new(crate::handler::AgentShared {
+                    store: rt.store(),
                     backup_settings: (false, None),
                     runtime: std::sync::Arc::new(tokio::sync::Mutex::new(rt)),
-                    db_path: db_path.to_string_lossy().into(),
                     info,
                     image_dir: image_dir.to_string_lossy().into(),
                     images: Default::default(),

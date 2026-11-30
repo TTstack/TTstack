@@ -7,9 +7,9 @@ for a complete single-host QEMU example.
 
 ## Prerequisites
 
-Build on a compatible system with Rust **1.88+** and a C/C++ compiler/linker.
-SQLite is bundled. The HTTP client uses reqwest 0.13 with rustls/AWS-LC; OpenSSL
-development files are no longer required. AWS-LC and bundled SQLite still compile
+Build on a compatible system with the Rust toolchain installed on the host and a C/C++ compiler/linker.
+State storage is the pure-Rust mqlite crate; no system SQLite is needed. The HTTP client uses reqwest 0.13 with rustls/AWS-LC; OpenSSL
+development files are no longer required. AWS-LC still compiles
 native code. `make release` uses the committed `Cargo.lock` with `--locked`. Build
 binaries for each target's architecture and libc; copying a glibc binary to a musl
 host does not make it compatible.
@@ -161,8 +161,8 @@ unset TT_API_KEY
 | `/opt/ttstack/etc/` | `api-key` for local deployment; `tt-agent.env` / `tt-ctl.env` service keys |
 | `/home/ttstack/images/` | Base files/directories for file storage; excludes Docker images |
 | `/home/ttstack/runtime/` | Per-VM clones, retained through stop/start until deletion |
-| `/home/ttstack/data/agent.db` | Agent state and persistent host identity |
-| `/home/ttstack/ctl/ctl.db` | Controller state |
+| `/home/ttstack/data/agent.db/` | Agent state and persistent host identity (mqlite directory) |
+| `/home/ttstack/ctl/ctl.db/` | Controller state (mqlite directory) |
 | `/home/ttstack/run/` | Engine logs, PID files, sockets, cloud-init seeds; fixed independently of deployment user |
 | `~/.ttconfig` | CLI controller address and optional API key |
 
@@ -227,7 +227,7 @@ when an agent omits the report. A present report is authoritative; unknown repor
 versions reject new feature-dependent work. Restart agents after changing host
 prerequisites to refresh their startup observations.
 
-Before upgrading, back up controller and agent SQLite state together with retained
+Before upgrading, back up controller and agent state directories together (stop the service first; copy the whole directory) with retained
 VM disks. All tracked engines must be among the current `qemu`, `firecracker`,
 `docker`, `bhyve` and `jail` values, including cached host engine lists. Unknown
 engine values are rejected, never mapped to another backend or silently deleted. If old state
@@ -251,43 +251,24 @@ its address exactly matches the configured one.
 
 ### Persistent-state schema gate
 
-The current controller uses schema v5 and the agent uses schema v6. Both use
-WAL/FULL writer connections. Backup generations, pending operations and retirement
-reservations must not be ignored by older binaries. Controller upgrade materializes
-stable backup revisions for existing rows transactionally. The agent still accepts
-only its native schema; it does not automatically migrate v5 inventory.
+The current controller uses schema v5 and the agent uses schema v6, both stored in
+mqlite directories with durable commits. Backup generations, pending operations and
+retirement reservations must not be ignored by older binaries. Controller upgrade
+materializes stable backup revisions for existing rows transactionally. The agent
+accepts only its native schema; it does not migrate older inventory.
 
-An explicit offline v5-to-v6 metadata converter is available for retained
-workloads:
+State written by SQLite-based releases (`agent.db` / `ctl.db` as single files) is not
+readable: the service refuses to start and leaves the file untouched. There is no
+converter. Drain and delete workloads with the previous release, remove the host
+registration, then start the new release on an empty state directory. New state is
+not readable by an older binary; executable-only rollback is insufficient.
 
-```sh
-cargo build --release --locked -p tt-agent --example upgrade-agent-v5
-# Stop the old controller and agent first; preserve their state and guest disks.
-target/release/examples/upgrade-agent-v5 --source /private/agent/agent.db --output /private/agent/agent-v6.db
-```
-
-The converter acquires the agent's state lock, opens the source read-only,
-validates the exact v5 tables and every VM with the target model, and writes a
-new mode-0600 database without overwriting an existing file. It preserves VM IDs,
-states, resource reservations, host/network metadata and all original JSON fields,
-and materializes one stable empty backup state per VM before setting schema v6.
-It does not modify runtime disks, install the result or start services. Review
-source/output row counts, identity and disk bindings, keep the old database and
-compatible binaries, then install the converted database while both services
-remain stopped. Preserve ownership and remove/checkpoint old WAL sidecars through
-SQLite before switching files. Upgrade the controller alongside the agent and
-verify retained guests and storage. New v6 state is not readable by a v5 agent;
-executable-only rollback is insufficient.
-
-For workload replacement instead of retained-state conversion, use the previous
-compatible binaries to drain and explicitly delete agent workloads, then remove
-the empty host registration. Stop
-the old agent, retain its old database/state privately, and initialize a separate
-empty state directory with the new agent before re-registering the host. Recreate
-workloads explicitly. This is destructive workload replacement, not in-place VM
-migration. For retained workloads, use and verify the offline converter above
-instead. It supports only the named native v5 format; other formats need their
-own reviewed conversion. Never merely edit the schema marker to bypass the guard.
+Workload replacement is destructive and not in-place VM migration: use the previous
+compatible binaries to drain and explicitly delete agent workloads, then remove the
+empty host registration. Stop the old agent, retain its old state privately, and
+initialize a separate empty state directory with the new agent before re-registering
+the host. Recreate workloads explicitly. Never edit the schema marker to bypass the
+guard.
 
 The earlier native-state transition and its evidence remain in the
 [dated validation record](validation/native-agent-schema-2026-09-28.md).

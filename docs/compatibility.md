@@ -39,7 +39,7 @@ Linux-only. Live FreeBSD validation covers **FreeBSD 15.1-RELEASE-p3 (amd64) onl
 other FreeBSD versions have not been live-tested. The
 [mixed-fleet report](validation/capability-tags-mixed-fleet-2026-09-29.md) records
 the latest tested revision, native test execution and Linux/FreeBSD lifecycle
-cases. It does not establish native FreeBSD release-build or MSRV coverage.
+cases. It does not establish native FreeBSD release-build coverage.
 
 Host implementations are selected with Rust `cfg(target_os)`, not additive Cargo
 features: Linux includes QEMU, Firecracker and Docker/Podman; FreeBSD includes
@@ -134,9 +134,9 @@ and scope.
 
 ## Build and CI
 
-The workspace uses Rust **1.88+**, edition 2024, with committed `Cargo.lock` and
-locked builds. CI checks the minimum toolchain separately from stable and runs
-formatting, Clippy, tests and a release build. SQLite is bundled; HTTP client TLS
+The workspace builds with the host's installed Rust toolchain (no minimum version is declared),
+edition 2024, with committed `Cargo.lock` and locked builds. CI runs
+formatting, Clippy, tests and a release build. State storage is pure-Rust mqlite; HTTP client TLS
 uses rustls/AWS-LC rather than OpenSSL. Native dependencies still need a C/C++
 compiler. See [deployment prerequisites](deployment.md#prerequisites).
 
@@ -155,12 +155,15 @@ suitable host. Host reboot on ZFS file datasets has a separate
 its limits are recorded in the [zvol validation](validation/firecracker-zvol-validation-2026-09-24.md). No performance or maximum-capacity test
 has been performed by that run.
 
-## SQLite engine assessment — 2026-09-24
+## State store
 
-The historical database-engine comparison and dependency-refresh probes are
-archived in the [dated assessment](validation/sqlite-engine-assessment-2026-09-24.md).
-They describe that decision and its limits, not current dependency freshness or
-an upgrade policy for future data.
+The controller and agent persist state with [mqlite](https://crates.io/crates/mqlite) 0.1.x
+through the shared `ttcore::state` module. mqlite supports a subset of PostgreSQL syntax:
+there is no `INSERT OR REPLACE`/`ON CONFLICT DO UPDATE` (the module emulates upsert with
+update-then-insert), no PRAGMAs and no catalog introspection. Each state directory is
+opened by one process at a time. The earlier SQLite-based design is preserved only as a
+[dated assessment](validation/sqlite-engine-assessment-2026-09-24.md) of a decision that
+no longer describes the code.
 
 ## Product boundaries
 

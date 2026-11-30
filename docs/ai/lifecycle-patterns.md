@@ -52,7 +52,7 @@ the review lens over them.
 
 ## Persistent state
 
-- SQLite holds runtime state, and a lifetime lock keeps one writer per state directory.
+- mqlite holds runtime state, and a lifetime lock keeps one writer per state directory.
   A second writer is refused, not merged.
 - `SCHEMA_VERSION` in `crates/ctl/src/db.rs` and `crates/agent/src/runtime.rs` and the
   stored engine values (`qemu`, `firecracker`, `docker`, `bhyve`, `jail`) are compatibility gates: older

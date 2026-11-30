@@ -42,7 +42,7 @@ pub struct Config {
     #[arg(long, default_value = "/home/ttstack/runtime")]
     pub runtime_dir: String,
 
-    /// Directory for persistent state (SQLite database).
+    /// Directory for persistent state (mqlite database directories).
     #[arg(long, default_value = "/home/ttstack/data")]
     pub data_dir: String,
 

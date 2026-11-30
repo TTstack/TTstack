@@ -2,15 +2,15 @@
 
 TTstack has one controller for fleet coordination and one agent per resource host.
 The CLI, REST clients, and browser dashboard use the controller API. Each service
-keeps its own SQLite state; engines, disks, and guest networking remain local to
+keeps its own embedded mqlite state; engines, disks, and guest networking remain local to
 the agent host. No message queue or external database service is required.
 
 ```mermaid
 flowchart LR
     Client[tt CLI / REST client / dashboard] -->|HTTP| Controller[tt-ctl]
-    Controller --- Fleet[(Controller SQLite)]
+    Controller --- Fleet[(Controller mqlite)]
     Controller -->|HTTP| Agent[tt-agent on each host]
-    Agent --- Local[(Agent SQLite)]
+    Agent --- Local[(Agent mqlite)]
     Agent --> Runtime[Native engines, disks and networking]
 ```
 
@@ -105,10 +105,13 @@ share the host storage's failure domain and do not replace disaster-recovery cop
 
 ## Persistence and access
 
-The controller and each agent hold a lifetime state-directory lock and use SQLite
-WAL/FULL writers. Their databases contain different ownership and observation
-records; neither database alone reconstructs the fleet or retained disks.
-Schema checks, controller migration, the explicit offline agent converter and
+The controller and each agent hold a lifetime state-directory lock and keep their
+state in an [mqlite](https://crates.io/crates/mqlite) database directory (`ctl.db/`,
+`agent.db/`) with durable commits. The agent serves reads from separate snapshot
+connections while a single writer connection mutates. Their databases contain
+different ownership and observation records; neither database alone reconstructs
+the fleet or retained disks. State written by earlier SQLite-based releases is not
+readable and is refused at startup. Schema checks, controller migration and
 rollback requirements are maintained in
 [deployment compatibility](deployment.md#persistent-state-schema-gate).
 

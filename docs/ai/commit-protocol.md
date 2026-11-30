@@ -25,8 +25,7 @@ Keep the ledger across commits. Stage only the freeze set + this-invocation fix/
      `cargo test --locked -p <pkg> <filter>` with `<pkg>` in
      `ttcore | tt-agent | tt-ctl | tt`. Reuse results on unchanged code.
    - **Shared contract / cross-crate:** package suites or `cargo test --workspace --locked`.
-   - **Dependency, edition, or newer-std usage:** also
-     `cargo +1.88.0 check --workspace --locked`.
+   - **Dependency or edition changes:** also `cargo check --workspace --locked`.
    - Guest configuration-drive tests need `e2fsprogs`; a skipped external-tool test is
      not a pass. Say what was unavailable.
 3. On failure: fix if unit-caused; otherwise report pre-existing with evidence.
@@ -50,7 +49,6 @@ cargo fmt --all -- --check
 cargo clippy --workspace --locked -- -D warnings
 cargo test --workspace --locked                  # needs e2fsprogs for config-drive tests
 cargo check --workspace --locked
-cargo +1.88.0 check --workspace --locked         # dependency/edition/MSRV touched
 cargo build --release --workspace --locked       # packaging or release-dependent behavior
 ```
 

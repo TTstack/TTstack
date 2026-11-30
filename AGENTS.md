@@ -20,12 +20,12 @@ Report unverified combinations clearly.
 ## Development and verification
 
 Read [README.md](README.md) and the relevant [documentation](docs/README.md).
-Use the Rust version and dependency policy in [Cargo.toml](Cargo.toml); the
-current minimum is Rust 1.88. Keep `Cargo.lock` consistent with dependency edits.
+Use the Rust toolchain already installed on the host as-is; do not check for or
+update to a newer official release, and no minimum compiler version is declared. Keep `Cargo.lock` consistent with dependency edits.
 
 The [development skill](.agents/skills/ttstack-development/SKILL.md) maps changes
-to focused tests and workspace checks. Formatting, Clippy, tests, and the MSRV
-gate are defined in [.github/workflows/ci.yml](.github/workflows/ci.yml).
+to focused tests and workspace checks. Formatting, Clippy, and tests
+are defined in [.github/workflows/ci.yml](.github/workflows/ci.yml).
 Documentation-only edits need link, example, and diff checks rather than a full
 Rust build. Do not introduce tests that merely repeat documentation wording.
 

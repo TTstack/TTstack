@@ -14,6 +14,7 @@ pub mod auth;
 pub mod backup;
 pub mod capability;
 pub mod model;
+pub mod state;
 
 pub mod engine;
 pub mod net;

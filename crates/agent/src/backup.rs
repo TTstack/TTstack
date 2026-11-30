@@ -415,7 +415,7 @@ mod tests {
         }
     }
     fn runtime(path: &std::path::Path) -> Runtime {
-        let db = Connection::open(path).unwrap();
+        let db = crate::runtime::file_db(path);
         init_db(&db).unwrap();
         Runtime {
             probed_capabilities: ttcore::capability::legacy::ALL
@@ -716,16 +716,16 @@ mod tests {
             save_vm(&rt.db, &vm).unwrap();
         }
         rt.db
-            .execute(
-                "INSERT INTO vms VALUES ('unrelated-corrupt','not-json')",
-                [],
+            .exec(
+                "INSERT INTO vms (id,data) VALUES ('unrelated-corrupt','not-json')",
+                &[],
             )
             .unwrap();
         let info = rt.agent_info().unwrap();
         let state = std::sync::Arc::new(crate::handler::AgentShared {
+            store: rt.store(),
             backup_settings: rt.backup_settings(),
             runtime: std::sync::Arc::new(tokio::sync::Mutex::new(rt)),
-            db_path: path.to_string_lossy().into(),
             info,
             image_dir: String::new(),
             images: Default::default(),
