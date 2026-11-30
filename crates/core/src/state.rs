@@ -5,9 +5,7 @@
 //! independent connection, so a reader gets a consistent snapshot while a
 //! writer on another session is mutating.
 //!
-//! mqlite deliberately has a small SQL subset: positional `$n` parameters,
-//! no `INSERT OR REPLACE`/`ON CONFLICT DO UPDATE` (see [`Sql::upsert`]), no
-//! `PRAGMA`s and no multi-statement `execute`.
+//! SQL uses positional `$n` parameters and one statement per call.
 
 use mqlite::{Connection, Database, DatabaseOptions, ErrorKind, Mode, OwnedRow, ValueRef};
 use ruc::*;
@@ -156,35 +154,14 @@ pub trait Sql {
     fn query(&mut self, sql: &str, args: &[ValueRef<'_>]) -> Result<Vec<OwnedRow>>;
     fn first(&mut self, sql: &str, args: &[ValueRef<'_>]) -> Result<Option<OwnedRow>>;
 
-    /// Replace the row identified by `key`, or insert it. mqlite has no
-    /// `INSERT OR REPLACE`, so this is update-then-insert; call it inside
-    /// [`Session::tx`] or through one [`Auto`] guard (the connection stays
-    /// locked, so no other statement interleaves).
+    /// Insert a row or update its value columns on a conflict with `key`.
+    /// Table and column identifiers come from the caller's schema.
     fn upsert(
         &mut self,
         table: &str,
         key: &[(&str, ValueRef<'_>)],
         vals: &[(&str, ValueRef<'_>)],
     ) -> Result<()> {
-        let mut args: Vec<ValueRef<'_>> = Vec::new();
-        let mut sets = Vec::new();
-        for (column, value) in vals {
-            args.push(*value);
-            sets.push(format!("{column}=${}", args.len()));
-        }
-        let mut wheres = Vec::new();
-        for (column, value) in key {
-            args.push(*value);
-            wheres.push(format!("{column}=${}", args.len()));
-        }
-        let update = format!(
-            "UPDATE {table} SET {} WHERE {}",
-            sets.join(","),
-            wheres.join(" AND ")
-        );
-        if self.exec(&update, &args)? > 0 {
-            return Ok(());
-        }
         let mut columns = Vec::new();
         let mut args: Vec<ValueRef<'_>> = Vec::new();
         for (column, value) in key.iter().chain(vals.iter()) {
@@ -192,10 +169,17 @@ pub trait Sql {
             args.push(*value);
         }
         let marks: Vec<String> = (1..=args.len()).map(|i| format!("${i}")).collect();
+        let keys: Vec<_> = key.iter().map(|(column, _)| *column).collect();
+        let assignments: Vec<_> = vals
+            .iter()
+            .map(|(column, _)| format!("{column}=excluded.{column}"))
+            .collect();
         let insert = format!(
-            "INSERT INTO {table} ({}) VALUES ({})",
+            "INSERT INTO {table} ({}) VALUES ({}) ON CONFLICT ({}) DO UPDATE SET {}",
             columns.join(","),
-            marks.join(",")
+            marks.join(","),
+            keys.join(","),
+            assignments.join(",")
         );
         self.exec(&insert, &args).map(|_| ())
     }
@@ -227,6 +211,22 @@ impl Sql for Auto<'_> {
 
 /// Transaction runner; see [`Session::tx`].
 pub struct Tx<'a, 'c>(&'a mut mqlite::Transaction<'c>);
+
+impl Tx<'_, '_> {
+    /// Enumerate SQL tables in this transaction's snapshot.
+    pub fn table_names(&mut self) -> Result<Vec<String>> {
+        self.0.table_names().map_err(mq("list state tables"))
+    }
+
+    /// Prepare a write once and execute it repeatedly within this transaction.
+    pub fn prepare_write(
+        &mut self,
+        sql: &str,
+    ) -> Result<impl FnMut(&[Param<'_>]) -> Result<u64> + '_> {
+        let statement = self.0.prepare(sql).map_err(mq("prepare write"))?;
+        Ok(move |args: &[Param<'_>]| self.0.execute(&statement, args).map_err(mq("execute")))
+    }
+}
 
 impl Sql for Tx<'_, '_> {
     fn exec(&mut self, sql: &str, args: &[ValueRef<'_>]) -> Result<u64> {

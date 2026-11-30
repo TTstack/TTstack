@@ -157,10 +157,10 @@ has been performed by that run.
 
 ## State store
 
-The controller and agent persist state with [mqlite](https://crates.io/crates/mqlite) 0.1.x
-through the shared `ttcore::state` module. mqlite supports a subset of PostgreSQL syntax:
-there is no `INSERT OR REPLACE`/`ON CONFLICT DO UPDATE` (the module emulates upsert with
-update-then-insert), no PRAGMAs and no catalog introspection. Each state directory is
+The controller and agent persist state through the shared `ttcore::state` module.
+The workspace uses [mqlite 0.1.2](https://crates.io/crates/mqlite/0.1.2). Writes use
+targeted `ON CONFLICT … DO UPDATE`. The agent checks visible table names in the
+same transaction that initializes an empty database. Each state directory is
 opened by one process at a time. The earlier SQLite-based design is preserved only as a
 [dated assessment](validation/sqlite-engine-assessment-2026-09-24.md) of a decision that
 no longer describes the code.

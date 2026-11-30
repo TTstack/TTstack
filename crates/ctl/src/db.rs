@@ -6,7 +6,7 @@
 use ruc::*;
 use ttcore::api::FleetStatus;
 use ttcore::model::*;
-use ttcore::state::{Param::Text, Session, Sql, Store, int, text};
+use ttcore::state::{Param, Param::Text, Session, Sql, Store, Tx, int, text};
 
 /// Current schema version. Bump this when schema changes.
 const SCHEMA_VERSION: u32 = 5;
@@ -187,10 +187,7 @@ impl Db {
         self.conn
             .tx(|tx| {
                 put_env(tx, env)?;
-                for vm in vms {
-                    put_vm(tx, vm)?;
-                }
-                Ok(())
+                put_vms(tx, vms)
             })
             .c(d!("commit environment plan"))
     }
@@ -202,9 +199,7 @@ impl Db {
         self.conn
             .tx(|tx| {
                 put_env(tx, env)?;
-                for vm in vms {
-                    put_vm(tx, vm)?;
-                }
+                put_vms(tx, vms)?;
                 for host in hosts {
                     put_host(tx, host)?;
                 }
@@ -371,18 +366,34 @@ fn get_env(sql: &mut dyn Sql, id: &str) -> Result<Option<Env>> {
     query_one(sql, "SELECT data FROM envs WHERE id = $1", &[Text(id)])
 }
 
+const UPSERT_VM: &str = "INSERT INTO vms (id,env_id,host_id,data) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (id) DO UPDATE SET env_id=excluded.env_id, host_id=excluded.host_id, data=excluded.data";
+
 fn put_vm(sql: &mut dyn Sql, vm: &Vm) -> Result<()> {
+    write_vm(vm, |params| sql.exec(UPSERT_VM, params))
+}
+
+fn put_vms(tx: &mut Tx<'_, '_>, vms: &[Vm]) -> Result<()> {
+    if vms.is_empty() {
+        return Ok(());
+    }
+    let mut execute = tx.prepare_write(UPSERT_VM)?;
+    for vm in vms {
+        write_vm(vm, &mut execute)?;
+    }
+    Ok(())
+}
+
+fn write_vm(vm: &Vm, execute: impl FnOnce(&[Param<'_>]) -> Result<u64>) -> Result<()> {
     let data = serde_json::to_string(vm).c(d!("serialize VM"))?;
-    sql.upsert(
-        "vms",
-        &[("id", Text(&vm.id))],
-        &[
-            ("env_id", Text(&vm.env_id)),
-            ("host_id", Text(&vm.host_id)),
-            ("data", Text(&data)),
-        ],
-    )
-    .c(d!("put VM"))
+    execute(&[
+        Text(&vm.id),
+        Text(&vm.env_id),
+        Text(&vm.host_id),
+        Text(&data),
+    ])
+    .c(d!("put VM"))?;
+    Ok(())
 }
 
 fn vms_by_host(sql: &mut dyn Sql, host_id: &str) -> Result<Vec<Vm>> {

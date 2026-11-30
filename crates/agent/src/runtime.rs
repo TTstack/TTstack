@@ -1018,45 +1018,42 @@ fn bind_container_runtime(
 const SCHEMA_VERSION: u32 = 6;
 
 fn init_db(db: &Session) -> Result<()> {
-    let populated = !db.table_missing("_meta")? || !db.table_missing("vms")?;
-    if populated {
-        let current = get_schema_version(db)?;
-        if current != SCHEMA_VERSION {
-            return Err(eg!(
-                "unsupported agent DB schema v{current}; expected v{SCHEMA_VERSION}; database migration or cleanup belongs to the caller's deployment script"
-            ));
+    db.tx(|tx| {
+        if !tx.table_names()?.is_empty() {
+            let current = get_schema_version(tx)?;
+            if current != SCHEMA_VERSION {
+                return Err(eg!(
+                    "unsupported agent DB schema v{current}; expected v{SCHEMA_VERSION}; database migration or cleanup belongs to the caller's deployment script"
+                ));
+            }
+            tx.query("SELECT id, data FROM vms LIMIT 0", &[])
+                .c(d!("validate agent VM table"))?;
+            return Ok(());
         }
-        // A damaged native database is not an invitation to recreate missing tables.
-        db.query("SELECT id, data FROM vms LIMIT 0", &[])
-            .c(d!("validate agent VM table"))?;
-    } else {
-        db.tx(|tx| {
-            tx.exec(
-                "CREATE TABLE _meta (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL
-                 )",
-                &[],
-            )?;
-            tx.exec(
-                "CREATE TABLE vms (
-                    id       TEXT PRIMARY KEY,
-                    data     TEXT NOT NULL
-                 )",
-                &[],
-            )?;
-            tx.exec(
-                "INSERT INTO _meta (key,value) VALUES ('schema_version',$1)",
-                &[Param::Text(&SCHEMA_VERSION.to_string())],
-            )?;
-            Ok(())
-        })
-        .c(d!("create native agent schema"))?;
-    }
-    Ok(())
+        tx.exec(
+            "CREATE TABLE _meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+             )",
+            &[],
+        )?;
+        tx.exec(
+            "CREATE TABLE vms (
+                id       TEXT PRIMARY KEY,
+                data     TEXT NOT NULL
+             )",
+            &[],
+        )?;
+        tx.exec(
+            "INSERT INTO _meta (key,value) VALUES ('schema_version',$1)",
+            &[Param::Text(&SCHEMA_VERSION.to_string())],
+        )?;
+        Ok(())
+    })
+    .c(d!("initialize native agent schema"))
 }
 
-fn get_schema_version(db: &Session) -> Result<u32> {
+fn get_schema_version(db: &mut dyn Sql) -> Result<u32> {
     let value = db
         .first("SELECT value FROM _meta WHERE key='schema_version'", &[])
         .c(d!("read agent database format; incompatible state must be handled by the caller's deployment script"))?
@@ -1449,7 +1446,7 @@ mod tests {
     #[test]
     fn db_schema_version_persisted() {
         let db = test_db();
-        let ver = get_schema_version(&db).unwrap();
+        let ver = get_schema_version(&mut db.auto()).unwrap();
         assert_eq!(ver, SCHEMA_VERSION);
     }
 
@@ -1502,6 +1499,21 @@ mod tests {
     }
 
     #[test]
+    fn foreign_only_database_is_rejected_before_initialization() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("agent.db");
+        file_db(&path)
+            .exec("CREATE TABLE foreign_only (id INTEGER PRIMARY KEY)", &[])
+            .unwrap();
+        assert!(resolve_host_id(path.to_str().unwrap(), Some("replacement-host".into())).is_err());
+        let reopened = file_db(&path);
+        assert_eq!(
+            reopened.tx(|tx| tx.table_names()).unwrap(),
+            ["foreign_only"]
+        );
+    }
+
+    #[test]
     fn unversioned_or_incomplete_databases_are_not_automatically_repaired() {
         let db = mem_db();
         db.exec(
@@ -1521,7 +1533,7 @@ mod tests {
         let db = test_db();
         db.exec("DROP TABLE vms", &[]).unwrap();
         assert!(init_db(&db).is_err());
-        assert_eq!(get_schema_version(&db).unwrap(), SCHEMA_VERSION);
+        assert_eq!(get_schema_version(&mut db.auto()).unwrap(), SCHEMA_VERSION);
         assert!(db.table_missing("vms").unwrap());
     }
 
@@ -2187,7 +2199,7 @@ mod lifecycle_tests {
         assert_eq!(
             rt.db
                 .query(
-                    "SELECT key FROM _meta WHERE key='network_config' OR key='container_runtime'",
+                    "SELECT key FROM _meta WHERE key IN ('network_config', 'container_runtime')",
                     &[]
                 )
                 .unwrap()

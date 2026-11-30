@@ -1042,9 +1042,9 @@ dependencies = [
 
 [[package]]
 name = "mqlite"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1df3620360ea5b20b53be1363ffea4492d0215f70dc9ed8a08fdfe43def66c8c"
+checksum = "37fe7e6fbd5bc0f7ee13cfa0f9153f79fa80d5a6f0257e5e0af8c67212b51a0a"
 dependencies = [
  "arc-swap",
  "hex",
