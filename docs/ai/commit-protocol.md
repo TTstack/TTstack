@@ -33,9 +33,10 @@ Keep the ledger across commits. Stage only the freeze set + this-invocation fix/
 5. Inspect `git diff --cached --check` and `git diff --cached`: exactly one unit, no
    baseline or post-freeze paths, no whitespace errors.
 6. English Conventional Commit message in the repository's voice (`fix(net): …`,
-   `docs(skills): …`) using the configured identity; never invent an author, never
-   amend a prior commit. Push only when the task or session already authorizes it,
-   and never force-push.
+   `docs(skills): …`) using the configured identity; never invent an author;
+   amend a prior commit only when the user explicitly requests it. Push only when
+   the task or session already authorizes it; force-push only when the user
+   explicitly requests it.
 7. Verify the commit; compare `git status --short` to the baseline.
 
 ## Final workspace gate

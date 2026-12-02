@@ -9,8 +9,8 @@ Resolve repository paths from the Git root; Markdown links are relative to
 this file. Read invocation arguments from the user prompt.
 
 Review owned worktree changes → fix confirmed defects → validate → local commits.
-No deploy; no version bump or tag unless the user asks. New commits only
-(no amend, rebase, or force-push).
+No deploy; no version bump or tag unless the user asks. New commits only by default
+(no amend, rebase, or force-push unless the user explicitly requests them).
 
 ## Input
 

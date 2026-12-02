@@ -6,9 +6,10 @@ Shared safety for `$ttstack-development`, `$x-review`, `$x-overhaul`, `$x-check`
 The user's instructions and existing session authorization take precedence;
 loading a skill does not authorize additional work or external actions.
 
-**Default boundaries:** mutations stay within the user's task · local commits only ·
-no history rewrite · one independent issue per commit · no version bump or tag unless
-the user asks · `make deploy*` is never a check.
+**Default boundaries:** mutations stay within the user's task · local commits by
+default · no history rewrite without the user's explicit request · one
+independent issue per commit · no version bump or tag unless the user asks ·
+`make deploy*` is never a check.
 
 ## 1. Preflight
 
@@ -47,7 +48,8 @@ One issue / root cause / behavior change → one commit.
 - Multiple symptoms only if same root cause.
 - No drive-by cleanup, format churn, or refactors.
 - Stage exact paths/hunks (`git add -A` forbidden). Inspect `git diff --cached` before every commit.
-- New commits only — no amend, rebase, or force-push.
+- New commits only by default; amend, rebase, or force-push require the user's
+  explicit request.
 
 ## 4. Validation and failure
 

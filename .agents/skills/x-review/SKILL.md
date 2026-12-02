@@ -9,8 +9,9 @@ Resolve repository paths from the Git root; Markdown links are relative to
 this file. Read invocation arguments from the user prompt.
 
 High-signal review. Code read-only; `docs/audit.md` is the registry exception.
-A standalone review ends with findings and registry changes; it does not automatically
-commit, push, or deploy. Review alone does not authorize code repairs or live host tests.
+A standalone review ends with findings and registry changes; it does not
+commit, push, or deploy unless the user explicitly requests it. Review alone
+does not authorize code repairs or live host tests.
 Use [x-overhaul](../x-overhaul/SKILL.md) for review, repair, validation, and local
 commits, or [x-commit](../x-commit/SKILL.md) to commit defined worktree changes.
 

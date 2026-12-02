@@ -100,9 +100,10 @@ commits if validation or access is blocked. Report partial completion honestly;
 neither an empty working-tree diff nor zero Open entries proves full coverage.
 
 If pushing is already authorized, verify the target and push only the intended
-validated commits, without force-push or unrelated commits. Otherwise finish with
-local commits. Deployment and live validation use the separate
-[x-live](../x-live/SKILL.md) workflow and require an authorized host.
+validated commits, without unrelated commits; force-push only when the user
+explicitly requests it. Otherwise finish with local commits. Deployment and
+live validation use the separate [x-live](../x-live/SKILL.md) workflow and
+require an authorized host.
 
 ## Output
 
