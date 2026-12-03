@@ -5,6 +5,12 @@ description: Inspect a selected Git scope and report evidence-backed defects. Us
 
 # Review a change
 
+Before preflight, read `.agents/skill-rules/common.md` and then
+`.agents/skill-rules/x-review.md` from the Git root if present.
+Use the skill-specific rules for repository details such as checks or release
+criteria. Apply them within the selected scope and the user's authorization.
+Continue with the available rules when either file is absent.
+
 Return findings in the response. Keep the checkout, index, refs and audit registry
 read-only. If verification needs to generate files, use a disposable snapshot.
 

@@ -5,6 +5,12 @@ description: Reconcile repository documentation, examples, and skill metadata wi
 
 # Tidy documentation
 
+Before preflight, read `.agents/skill-rules/common.md` and then
+`.agents/skill-rules/x-tidy-docs.md` from the Git root if present.
+Use the skill-specific rules for repository details such as checks or release
+criteria. Apply them within the selected scope and the user's authorization.
+Continue with the available rules when either file is absent.
+
 Resolve all paths from the Git top level; Markdown links are relative to this
 file. Read the invocation arguments from the user prompt.
 
@@ -16,7 +22,7 @@ commit, push, or bump a version; a composing workflow owns those.
 
 Optional paths. With no paths, inventory all tracked documentation: the root
 README and contributor guidance, the documentation tree, examples, and project
-skill instructions with their UI metadata, and include intended new documents.
+skill instructions, repository skill rules and UI metadata, and include intended new documents.
 With paths, follow those topics and their incoming references.
 
 ## Preflight

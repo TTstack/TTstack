@@ -5,14 +5,22 @@ description: Run the documentation-reconcile, review, fix, and commit pipeline o
 
 # Scoped overhaul
 
+Before preflight, read `.agents/skill-rules/common.md` and then
+`.agents/skill-rules/x-overhaul.md` from the Git root if present.
+Use the skill-specific rules for repository details such as checks or release
+criteria. Apply them within the selected scope and the user's authorization.
+Continue with the available rules when either file is absent.
+
 Resolve all paths from the Git top level; Markdown links are relative to this
 file. Read the invocation arguments from the user prompt.
 
 One invocation: reconcile documentation → review the scope → fix confirmed
 defects → validate → atomic local commits → the repository's owed version step.
-This file is the complete protocol. Do not launch nested standalone
-`$x-review`, `$x-fix`, or `$x-commit` runs; their rules are inlined here under
-one baseline and one ledger.
+Use one baseline and ledger throughout. For the documentation, review, repair
+and commit phases, read the corresponding repository rules in
+`.agents/skill-rules/` (`x-tidy-docs.md`, `x-review.md`, `x-fix.md` and
+`x-commit.md`) if present. Apply their phase-specific checks under the
+overhaul scope. The overhaul rules govern finalization and release once.
 
 Local commits only. Creating a branch, pushing, opening a PR, publishing,
 deploying, amending, or rewriting history requires the user's explicit request.

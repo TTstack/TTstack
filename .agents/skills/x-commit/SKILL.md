@@ -5,6 +5,12 @@ description: Validate intended worktree changes and create atomic local commits.
 
 # Commit intended changes
 
+Before preflight, read `.agents/skill-rules/common.md` and then
+`.agents/skill-rules/x-commit.md` from the Git root if present.
+Use the skill-specific rules for repository details such as checks or release
+criteria. Apply them within the selected scope and the user's authorization.
+Continue with the available rules when either file is absent.
+
 Resolve all paths from the Git top level; Markdown links are relative to this
 file. Read the invocation arguments from the user prompt.
 
