@@ -49,6 +49,25 @@ $x-tidy-docs docs/workflows.md
 If a newly added skill does not appear, restart Codex. No user-level skill
 installation or configuration change is required for these repository skills.
 
+## Development and validation requests
+
+For a focused change, identify the owning crate: `ttcore` for shared models
+and engines, `tt-agent` for the host, `tt-ctl` for scheduling, and `tt` for the
+CLI. For a lifecycle change trace both sides of the HTTP boundary and retries.
+For engine or image changes, check stop versus delete in the [guest guide](guest-images.md).
+For CLI or deployment changes, check CLI help, examples and the [deployment guide](deployment.md).
+
+For a checks-only request, use the selected paths or the current task's pending
+changes. Run the [checks for that change class](ai/commit-protocol.md#per-unit-validate-and-commit)
+and report failures, skips and missing prerequisites such as `e2fsprogs`.
+Keep the candidate and Git state unchanged. A deploy target is a live operation.
+
+For explicitly authorized live verification, record the revision before
+connecting. Use the [host policy](ai/host-validation.md) and applicable
+[previous observations](README.md#validation-evidence) to choose bounded cases.
+Report observed shutdown mode and guest readiness, confirm cleanup and the
+state of pre-existing services, and distinguish experimental platform coverage.
+
 ## Shared guides
 
 The shared guides live under `docs/ai/`, and contain the repository-specific
