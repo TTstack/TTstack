@@ -11,18 +11,27 @@ Use the skill-specific rules for repository details such as checks or release
 criteria. Apply them within the selected scope and the user's authorization.
 Continue with the available rules when either file is absent.
 
-Return findings in the response. Keep the checkout, index, refs and every tracked
-file other than the findings registry read-only. If verification needs to generate
-files, use a disposable snapshot.
+Keep the checkout, index, refs and every tracked file other than the findings
+registry read-only. If verification needs to generate files, use a disposable
+snapshot.
 
-Record the outcome in the findings registry (`docs/audit.md` unless the project
-instructions name another) by default, using the entry format the registry already
-uses. Add each confirmed finding to `Open`, deduplicated by root cause. Recheck
-existing entries the scope covers: keep a disposition that still holds, revise one
-whose basis changed, and remove an entry whose defect no longer reproduces, with
-the evidence in the response. Preserve unrelated entries and the file's structure.
-When the repository has no registry, keep findings in the response and do not
-create one. This edit is the only change a review makes; never commit it.
+## Record the findings
+
+The findings registry (`docs/audit.md` unless the project instructions name
+another) is the deliverable, not a note appended to one. Complete these steps
+before writing the response:
+
+1. Open the registry and use the entry format it already uses.
+2. Append every confirmed finding to `Open`, deduplicated by root cause, ordered
+   by severity.
+3. Recheck the existing entries the scope covers. Keep a disposition that still
+   holds, revise one whose basis changed, and remove an entry whose defect no
+   longer reproduces.
+4. Preserve unrelated entries and the file's structure.
+
+Say in the response which entries you added, revised or removed. When the
+repository has no registry, keep the findings in the response and do not create
+one. This edit is the only change a review makes; never commit it.
 
 ## Select the scope
 
