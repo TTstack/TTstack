@@ -57,9 +57,11 @@ always covers the scope that was asked for, never a stand-in for it.
 Resolve revisions as commits with `git rev-parse --verify --end-of-options`
 and a quoted commit expression. Use the repository's scope conventions for
 ambiguous numeric names. For a count, `git rev-list --first-parent --count HEAD`
-gives the available history. A count N is valid when 1 ≤ N ≤ that count; when N
-equals the count, the oldest selected commit is the root and the comparison base
-is the empty tree. When N exceeds the count, the requested scope does not exist
+gives the available history. A count N is valid when 1 ≤ N ≤ that count. When N
+equals the count, compare against the empty tree only if the oldest selected
+commit is genuinely parentless; a truncated clone makes that revision a shallow
+boundary that still records a parent, so stop and report instead of widening the
+diff to every file. When N exceeds the count, the requested scope does not exist
 and the review stops per the rule above. For a historical selection, distinguish
 a still-present regression from one already repaired at HEAD.
 
