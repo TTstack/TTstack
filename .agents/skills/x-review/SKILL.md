@@ -11,13 +11,30 @@ Use the skill-specific rules for repository details such as checks or release
 criteria. Apply them within the selected scope and the user's authorization.
 Continue with the available rules when either file is absent.
 
-Return findings in the response. Keep the checkout, index, refs and audit registry
-read-only. If verification needs to generate files, use a disposable snapshot.
+Return findings in the response. Keep the checkout, index, refs and every tracked
+file other than the findings registry read-only. If verification needs to generate
+files, use a disposable snapshot.
+
+Record the outcome in the findings registry (`docs/audit.md` unless the project
+instructions name another) by default, using the entry format the registry already
+uses. Add each confirmed finding to `Open`, deduplicated by root cause. Recheck
+existing entries the scope covers: keep a disposition that still holds, revise one
+whose basis changed, and remove an entry whose defect no longer reproduces, with
+the evidence in the response. Preserve unrelated entries and the file's structure.
+When the repository has no registry, keep findings in the response and do not
+create one. This edit is the only change a review makes; never commit it.
 
 ## Select the scope
 
 Accept at most one scope argument. Reject options, invalid revisions and counts
 outside the available first-parent history. Record the starting HEAD and Git status.
+
+When the requested scope cannot be honored exactly, stop before any review work.
+Do not substitute a different scope, clamp a count, widen to the whole history,
+or pick a nearby revision. Report the rejection with the evidence (`git rev-parse
+--verify --end-of-options`, `git rev-list --first-parent --count HEAD`), the
+available valid scopes, and that no findings were produced. A completed review
+always covers the scope that was asked for, never a stand-in for it.
 
 | Scope | Snapshot and comparison |
 |---|---|
@@ -31,9 +48,11 @@ outside the available first-parent history. Record the starting HEAD and Git sta
 Resolve revisions as commits with `git rev-parse --verify --end-of-options`
 and a quoted commit expression. Use the repository's scope conventions for
 ambiguous numeric names. For a count, `git rev-list --first-parent --count HEAD`
-gives the available history. Use `HEAD~N` only when that count exceeds N.
-For a historical selection, distinguish a still-present regression from one
-already repaired at HEAD.
+gives the available history. A count N is valid when 1 ≤ N ≤ that count; when N
+equals the count, the oldest selected commit is the root and the comparison base
+is the empty tree. When N exceeds the count, the requested scope does not exist
+and the review stops per the rule above. For a historical selection, distinguish
+a still-present regression from one already repaired at HEAD.
 
 ## Review and report
 
