@@ -18,19 +18,18 @@ The `x-` workflows retain their explicit-only policy through
 
 | Skill | Purpose |
 | --- | --- |
-| [$ttstack-development](../.agents/skills/ttstack-development/SKILL.md) | Implement and validate focused code or documentation changes |
-| [$x-review](../.agents/skills/x-review/SKILL.md) | Review a scope for concrete lifecycle, recovery, and operator defects; code read-only, registry excepted |
-| [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Review the full repository or an explicit scope, repair confirmed defects, validate, and create atomic local commits |
-| [$x-check](../.agents/skills/x-check/SKILL.md) | Select and run the checks appropriate to a change, and report their limits |
-| [$x-commit](../.agents/skills/x-commit/SKILL.md) | Validate and commit the requested change, preserving unrelated work |
-| [$x-live](../.agents/skills/x-live/SKILL.md) | Plan and run bounded functional tests on an authorized host, recording platform limits |
+| [$x-tidy-docs](../.agents/skills/x-tidy-docs/SKILL.md) | Reconcile documentation, examples, and skill metadata with their sources |
+| [$x-review](../.agents/skills/x-review/SKILL.md) | Report verified findings from the selected scope |
+| [$x-fix](../.agents/skills/x-fix/SKILL.md) | Resolve confirmed registry findings, one validated commit per root cause |
+| [$x-commit](../.agents/skills/x-commit/SKILL.md) | Review intended worktree changes and create atomic local commits |
+| [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Reconcile docs, review, fix, and commit one scope under a single ledger |
+| [$x-tidy-code](../.agents/skills/x-tidy-code/SKILL.md) | Merge duplicated code into its owner without changing behavior |
 
-`ttstack-development` allows implicit invocation for TTstack code and documentation
-tasks. The `x-` workflows can also be selected explicitly from the skill selector.
+Every workflow is explicit-only and requires the user to select it.
 
-`x-review` without a scope reviews uncommitted task changes and leaves code
-untouched. `x-overhaul` without a scope reviews the full repository and continues
-through repairs, validation, and local commits. Both accept `all`, `N`, `staged`,
+`x-review` without a scope reviews the latest commit. `x-overhaul` without a scope
+reviews the latest commit and continues through repairs, validation, and local
+commits; `all` selects the whole repository. Both accept `all`, `N`, `staged`,
 `worktree`, a revision, or a range. In an overhaul, `staged` or `worktree` also
 selects the intended changes to commit; unrelated baseline work stays untouched.
 Push requires task or session authorization. Neither workflow deploys or changes
@@ -43,9 +42,8 @@ $x-review staged
 $x-review all
 $x-overhaul
 $x-overhaul 1
-$x-check docs/workflows.md
-$x-commit Commit the intended skill migration changes.
-$x-live Validate stop/start persistence on the already-authorized test host.
+$x-commit .agents/skills docs/workflows.md
+$x-tidy-docs docs/workflows.md
 ```
 
 If a newly added skill does not appear, restart Codex. No user-level skill
@@ -53,8 +51,8 @@ installation or configuration change is required for these repository skills.
 
 ## Shared guides
 
-The shared guides live under `docs/ai/`, independent of any single skill;
-skills link to them rather than keeping per-skill copies. These guides govern
+The shared guides live under `docs/ai/`, and contain the repository-specific
+contracts used by the skills. These guides govern
 the workflows; product behavior remains documented in the [documentation index](README.md).
 
 | Guide | Contents |

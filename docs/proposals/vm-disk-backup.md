@@ -852,9 +852,10 @@ avoid treating a generic timeout or SQLite transaction as a storage transaction.
 ## 11. Validation plan and acceptance criteria
 
 Implementation requires meaningful failure and restore tests, not assertions that
-repeat this document. Use local tests first. Any live test requires the existing
-[live-validation workflow](../../.agents/skills/x-live/SKILL.md) and an authorized
-host, isolated task-owned disks/guests, bounded load, and complete owned cleanup.
+repeat this document. Use local tests first. Any live test follows the
+[authorized host validation policy](../ai/host-validation.md) and requires an
+authorized host, isolated task-owned disks/guests, bounded load, and complete owned
+cleanup.
 
 ### Local and mock-agent checks
 

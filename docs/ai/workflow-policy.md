@@ -1,7 +1,6 @@
 # Workflow Safety and Atomic Commit Policy
 
-Shared safety for `$ttstack-development`, `$x-review`, `$x-overhaul`, `$x-check`,
-`$x-commit`, and `$x-live`. See also
+Shared safety for the `x-` workflows. See also
 [pragmatic engineering](pragmatic-engineering.md).
 The user's instructions and existing session authorization take precedence;
 loading a skill does not authorize additional work or external actions.
@@ -32,8 +31,8 @@ Dirty tree OK; clear ownership required.
 
 - No `stash` / `clean` / `checkout --` / `restore` / destructive `reset` to fake a clean tree.
 - Never touch unrelated baseline (revert, overwrite, stage, commit).
-- `docs/audit.md` is the registry exception: any skill may update it, including a
-  read-only review. That is not a code write. Merge; do not revert unrelated edits there.
+- Standalone reviews report findings in the response. Preserve unrelated registry
+  edits when recording a disposition during a repair or commit.
 - Live systems: never reset host networking, stop another guest or service, or undo
   work owned by another session. Track and clean up only task-created resources.
 - If a needed fix overlaps baseline and cannot be separated safely → stop and report.

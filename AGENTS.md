@@ -23,8 +23,7 @@ Read [README.md](README.md) and the relevant [documentation](docs/README.md).
 Use the Rust toolchain already installed on the host as-is; do not check for or
 update to a newer official release, and no minimum compiler version is declared. Keep `Cargo.lock` consistent with dependency edits.
 
-The [development skill](.agents/skills/ttstack-development/SKILL.md) maps changes
-to focused tests and workspace checks. Formatting, Clippy, and tests
+Changes map to focused tests and workspace checks. Formatting, Clippy, and tests
 are defined in [.github/workflows/ci.yml](.github/workflows/ci.yml).
 Documentation-only edits need link, example, and diff checks rather than a full
 Rust build. Do not introduce tests that merely repeat documentation wording.
@@ -39,10 +38,26 @@ Respond to the user in their language. Preserve unrelated work and use the
 current task's authorization for commits, pushes, and remote operations; these
 files do not independently authorize deployment or changes to other repositories.
 
+## Skills
+
+Project skills live under `.agents/skills/<name>/SKILL.md` and require explicit
+invocation. Arguments are plain prompt text.
+
+| Skill | Input | Result |
+|---|---|---|
+| [`$x-tidy-docs`](.agents/skills/x-tidy-docs/SKILL.md) | All documentation by default, or selected paths. | Reconciles guides, examples, and skill metadata with their sources. |
+| [`$x-review`](.agents/skills/x-review/SKILL.md) | Latest commit by default, or `N`, a revision, `<a>..<b>`, `staged`, `worktree`, `all`. | Reports verified findings in the response. |
+| [`$x-fix`](.agents/skills/x-fix/SKILL.md) | Open audit entries or a selected review finding. | Fixes each root cause with one validated local commit. |
+| [`$x-commit`](.agents/skills/x-commit/SKILL.md) | Intended worktree changes, optionally Git pathspecs. | Validates and locally commits the selected changes. |
+| [`$x-overhaul`](.agents/skills/x-overhaul/SKILL.md) | Same scopes as `$x-review`. | Reconciles docs, reviews, fixes, and commits one scope under a single ledger. |
+| [`$x-tidy-code`](.agents/skills/x-tidy-code/SKILL.md) | A path, crate/module, or nothing for the whole workspace. | Extracts duplicated code to its owner and reports the net duplication change. |
+
+These skills are user-invoked only. Commits are local; push, PR, tag, and
+history rewrites require the user's explicit request.
+
 ## Live systems
 
-Use the [live-validation skill](.agents/skills/x-live/SKILL.md) when functional VM
-testing is needed on an authorized host. Prefer local unit
+Run bounded functional VM testing on an authorized host only. Prefer local unit
 checks first. Keep remote tests bounded and isolated from existing services.
 For the authorized test machines, an approximate ceiling of 50% of host CPU and
 memory is a practical functional-test budget, accounting for existing load.

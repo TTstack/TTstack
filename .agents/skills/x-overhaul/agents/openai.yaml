@@ -1,6 +1,6 @@
 interface:
   display_name: "TTstack Overhaul"
-  short_description: "Review TTstack, repair defects, and commit validated fixes"
-
+  short_description: "Review and repair one scope in validated local commits"
+  default_prompt: "Use $x-overhaul to review and repair one scope in validated local commits in this repository."
 policy:
   allow_implicit_invocation: false

@@ -1,0 +1,6 @@
+interface:
+  display_name: "TTstack Tidy Docs"
+  short_description: "Align repository docs and skill metadata with their sources"
+  default_prompt: "Use $x-tidy-docs to align repository docs and skill metadata with their sources in this repository."
+policy:
+  allow_implicit_invocation: false

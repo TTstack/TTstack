@@ -1,0 +1,6 @@
+interface:
+  display_name: "TTstack Tidy Code"
+  short_description: "Merge duplicated code into its owner without changing behavior"
+  default_prompt: "Use $x-tidy-code to merge duplicated code into its owner without changing behavior in this repository."
+policy:
+  allow_implicit_invocation: false

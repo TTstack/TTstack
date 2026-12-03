@@ -1,6 +1,6 @@
 # TTstack audit
 
-> Managed by `$x-review`, `$x-overhaul`, and `$x-commit`; registry edits are not code writes.
+> Maintained by `$x-fix`, `$x-overhaul` and `$x-commit`.
 > Confirmed findings are appended under **Open**; a disproven finding is removed
 > rather than kept as backlog; resolved history belongs in Git and the dated
 > validation reports. Entry shape and severity: [review core](ai/review-core.md#5-audit-registry) §5.
