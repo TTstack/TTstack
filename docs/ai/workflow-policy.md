@@ -31,8 +31,8 @@ Dirty tree OK; clear ownership required.
 
 - No `stash` / `clean` / `checkout --` / `restore` / destructive `reset` to fake a clean tree.
 - Never touch unrelated baseline (revert, overwrite, stage, commit).
-- Standalone reviews report findings in the response. Preserve unrelated registry
-  edits when recording a disposition during a repair or commit.
+- Standalone reviews record findings in `docs/audit.md` without committing them.
+  Preserve unrelated registry edits when updating dispositions.
 - Live systems: never reset host networking, stop another guest or service, or undo
   work owned by another session. Track and clean up only task-created resources.
 - If a needed fix overlaps baseline and cannot be separated safely → stop and report.

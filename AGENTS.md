@@ -45,8 +45,8 @@ invocation. Arguments are plain prompt text.
 
 | Skill | Input | Result |
 |---|---|---|
-| [`$x-tidy-docs`](.agents/skills/x-tidy-docs/SKILL.md) | All documentation by default, or selected paths. | Reconciles guides, examples, and skill metadata with their sources. |
-| [`$x-review`](.agents/skills/x-review/SKILL.md) | Latest commit by default, or `N`, a revision, `<a>..<b>`, `staged`, `worktree`, `all`. | Reports verified findings in the response. |
+| [`$x-tidy-docs`](.agents/skills/x-tidy-docs/SKILL.md) | All documentation by default, or selected paths. | Reconciles guides, examples, and skill metadata with their sources, committing each validated topic locally (versions unchanged). |
+| [`$x-review`](.agents/skills/x-review/SKILL.md) | Latest commit by default, or `N`, a revision, `<a>..<b>`, `staged`, `worktree`, `all`. | Records verified findings in [`docs/audit.md`](docs/audit.md) without committing them, and reports them in the response. |
 | [`$x-fix`](.agents/skills/x-fix/SKILL.md) | Open audit entries or a selected review finding. | Fixes each root cause with one validated local commit. |
 | [`$x-commit`](.agents/skills/x-commit/SKILL.md) | Intended worktree changes, optionally Git pathspecs. | Validates and locally commits the selected changes. |
 | [`$x-overhaul`](.agents/skills/x-overhaul/SKILL.md) | Same scopes as `$x-review`. | Reconciles docs, reviews, fixes, and commits one scope under a single ledger. |

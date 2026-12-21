@@ -18,8 +18,8 @@ The `x-` workflows retain their explicit-only policy through
 
 | Skill | Purpose |
 | --- | --- |
-| [$x-tidy-docs](../.agents/skills/x-tidy-docs/SKILL.md) | Reconcile documentation, examples, and skill metadata with their sources |
-| [$x-review](../.agents/skills/x-review/SKILL.md) | Report verified findings from the selected scope |
+| [$x-tidy-docs](../.agents/skills/x-tidy-docs/SKILL.md) | Reconcile documentation, examples, and skill metadata with their sources, committing each validated topic locally (versions unchanged) |
+| [$x-review](../.agents/skills/x-review/SKILL.md) | Record verified findings from the selected scope in [docs/audit.md](audit.md) without committing them, and report them |
 | [$x-fix](../.agents/skills/x-fix/SKILL.md) | Resolve confirmed registry findings, one validated commit per root cause |
 | [$x-commit](../.agents/skills/x-commit/SKILL.md) | Review intended worktree changes and create atomic local commits |
 | [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Reconcile docs, review, fix, and commit one scope under a single ledger |
