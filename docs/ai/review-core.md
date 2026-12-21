@@ -92,7 +92,7 @@ Decide from current code, not prior entry text.
 3. Re-check Won't Fix entries whose code, callers, or assumptions intersect the scope;
    a full audit re-checks all of them. Prior refutations do not override new evidence.
 4. Real but safe fix disproportionate → Won't Fix + Reason. A material claim disproven
-   → remove the entry; keep the refutation in the review output or commit history.
+   → Rejected + refutation (entries whose defect no longer reproduces are removed).
    Routine noise → no entry.
 5. No dates, freshness markers, or "last reviewed" on entries. Separate entries with `---`.
 
@@ -105,6 +105,10 @@ Decide from current code, not prior entry text.
 - **Suggested fix**: direction + regression test + migration or guide impact
 
 ## Won't Fix
+### [SEVERITY] subsystem: summary
+- **Where** / **What** / **Reason**
+
+## Rejected
 ### [SEVERITY] subsystem: summary
 - **Where** / **What** / **Reason**
 ```

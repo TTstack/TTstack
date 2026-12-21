@@ -65,9 +65,10 @@ One issue / root cause / behavior change → one commit.
 |-------|---------|
 | Open | confirmed, actionable |
 | Won't Fix | real; safe fix currently disproportionate |
+| Rejected | disproven or invalid claim, retained with its refutation |
 
-Disproven entries are removed, not retained in a Rejected section. Record the
-refutation in the review output or commit history; routine noise needs no entry.
+Entries whose defect no longer reproduces are removed, with the evidence in the
+review output or commit history; routine noise needs no entry.
 
 Registry rules and entry shape:
 [review core](review-core.md#5-audit-registry) §5.
