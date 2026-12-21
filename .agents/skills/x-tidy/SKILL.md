@@ -1,6 +1,6 @@
 ---
 name: x-tidy
-description: Conservatively reconcile verified documentation and provably safe code duplicates, committing each validated topic or cluster locally with logical correctness first. Use only when the user explicitly invokes $x-tidy.
+description: Conservatively discover verified documentation and provably safe code-cleanup items and hand them off to $x-fix with explicit safety principles (no changes to $x-fix). Use only when the user explicitly invokes $x-tidy.
 ---
 
 # Conservative tidy
@@ -14,18 +14,14 @@ authorization. Continue with the available rules when either file is absent.
 Resolve all paths from the Git top level; Markdown links are relative to this
 file. Read the invocation arguments from the user prompt.
 
-**Logical correctness is the first principle.** Execute conservatively: only
-perform safe, directly verifiable cleanups. Whenever behavioral equivalence,
-ownership, contract intent, or caller impact is not completely certain, **do
-not** take risks abstracting, merging, deleting, or rewriting—leave it
-untouched and report it.
-
-Process **one coherent owning topic (documentation) or duplication cluster
-(code) vertically end-to-end and create one atomic local commit per validated
-unit immediately**—never pile up unrelated edits in the working tree to split
-at the end. Leave versions and tags unchanged; `$x-bump-version` owns version
-and tag bumps. Never push, amend, or rewrite history unless explicitly
-requested (a composing `$x-overhaul` tracks these commits under its ledger).
+**Logical correctness is the first principle.** `$x-tidy` is a thin
+conservative discovery-and-handoff wrapper over `$x-fix`:
+it identifies only safe, directly verifiable cleanups and passes them to
+`$x-fix` with explicit principles in the handoff prompt (when `$x-fix` is
+absent in a checkout, execute the same atomic steps directly). Leave versions
+and tags unchanged (`$x-bump-version` owns version and tag bumps). Never push,
+amend, or rewrite history unless explicitly requested (a composing
+`$x-overhaul` tracks the resulting commits under its ledger).
 
 ## Input
 
@@ -38,81 +34,55 @@ never guess.
 
 Run `git status --short --branch` and record the starting `HEAD` and baseline;
 preserve unrelated edits throughout. Identify each documentation topic's owner
-before editing docs. For code edits, build and run the tests and linters for
-the affected surface **before** any edit and record the baseline result.
+before preparing docs items. For code candidates, build and run the tests and
+linters for the affected surface **before** handoff and record the baseline.
 
 ## Protocol
 
-### Documentation (safe reconciliation)
-
-1. **Inventory.** Start at the documentation index or map. List each page, its
-   owning topic, and its intended readers. Mark clearly stale, duplicated,
-   orphaned, and unreferenced items.
-2. **Verify claims against source.** Check every disputed statement against
-   implementation, tests, manifests, build files, recorded measurements, and
-   contracts. Preserve the measured revision, configuration, units, and limits
-   of historical results; do not restate old results as current guarantees.
-   When implementation contradicts an intended guarantee, report the
-   discrepancy for `$x-review` instead of silently rewriting the guarantee.
-3. **Consolidate at the owner (one topic at a time).** Keep each explanation
-   with its single owning page and replace clear duplicates with links. Remove
-   obsolete material only after checking every caller: Markdown links and
-   anchors, doc includes, manifest and build paths, scripts, and skill prompts.
-   Preserve runnable examples, fixtures, reproduction steps, and exact
-   identifiers. Update navigation, incoming paths, and anchors in the same
-   change.
-4. **Validate and commit immediately.** Run `git diff --check`, resolve every
-   changed relative link and `#anchor`, check affected examples against their
-   source or a real command, and validate changed YAML front matter and skill
-   metadata. Stage only this topic's exact owned paths, inspect
-   `git diff --cached` (including `--check`), and commit locally before moving
-   to the next topic.
-
-### Code (provably safe deduplication)
-
-1. **Discover candidates (read-only).** Look for clearly identical or
-   near-duplicate logic: copied functions, parallel match/if chains, repeated
-   literal tables, format strings and magic numbers, duplicated config parsing,
-   or copy-pasted tests. Rank by clear maintenance value. If copies already
-   drifted in behavior, flag them as a review finding instead of merging them.
-2. **Conservative gate (one cluster at a time).** Before editing a cluster:
-   - **Locate an existing owner:** Prefer an existing module, crate, package,
-     or utility seam that already owns that responsibility. Do not invent a
-     `common`/`utils` dump or a speculative abstraction whose only callers are
-     the copies you remove.
-   - **Prove every difference:** Classify differences as provably accidental
-     (safe to converge) or intentional/uncertain. If equivalence is not
-     completely certain—including error messages, ordering, panics, feature
-     gates, lock/drop order, or edge cases—leave the copies separate and report
-     them.
-3. **Extract, verify, and commit immediately.** Freeze the cluster's owned
-   paths, move only the proven-equivalent logic to the existing owner, keep
-   public names, signatures, and persisted/wire formats unchanged, update every
-   call site and related doc in the same change, and remove now-dead code. Run
-   formatting, linters, and focused tests (with isolated scratch directory
-   where required by repository rules) and compare against the recorded
-   baseline. Stage only the cluster's exact owned paths, inspect
-   `git diff --cached` (including `--check`), and commit locally before
-   starting the next cluster.
-
-## Stop conditions
-
-Stop and leave an item untouched whenever:
-
-- a doc's owner is ambiguous, a claim cannot be verified against live code, or
-  moving content would weaken a contract or historical record;
-- behavioral equivalence of duplicated code is not completely certain;
-- merging would require speculative abstraction, mode flags, a new
-  `common`/`utils` layer, or any public/persisted/wire-format change;
-- edits would overlap unowned dirty baseline.
-
-Report skipped items, reasons, and any suspected defects for `$x-review` rather
-than guessing.
+1. **Discover and filter conservatively (read-only).**
+   - **Documentation:** Start at the index or map; verify every claim against
+     implementation, tests, manifests, build files, measurements, and
+     contracts. Check all callers (links/anchors, doc includes, manifests,
+     build paths, scripts, skill prompts) before proposing removal. Preserve
+     historical revisions/config/units/limits, runnable examples, and fixtures.
+     When implementation contradicts an intended guarantee, omit it from the
+     cleanup list and route it to `$x-review`.
+   - **Code:** Look for clearly identical or near-duplicate logic with an
+     **existing** owner (no new `common`/`utils` dump, no single-caller
+     wrapper). Classify every difference as provably accidental vs
+     intentional/uncertain. If copies already drifted in behavior, omit them and
+     route them to `$x-review`.
+   - **Stop gate:** Omit anything uncertain—ambiguous owner, unverifiable
+     claim, unproven behavioral equivalence (error messages, ordering, panics,
+     feature gates, lock/drop order, edge cases), speculative abstraction, mode
+     flags, public/persisted/wire-format change, or unowned baseline overlap.
+     Record omitted items for the report instead of guessing.
+2. **Prepare the handoff worklist (never write `docs/audit.md`).** Group only
+   verified safe items by coherent owning topic (docs) or duplication cluster
+   (code), each naming exact paths, the existing owner, concrete source
+   evidence, and required validation. If the worklist is empty, report that and
+   stop without committing.
+3. **Invoke `$x-fix` with explicit principles in the handoff prompt:**
+   - **Logical correctness first / conservative only:** Execute only the listed
+     safe items; if rechecking at current `HEAD` exposes any ambiguity, drift,
+     or risk, skip that item and report it rather than guessing or merging.
+   - **Strictly behavior-preserving:** The baseline is already green—do not
+     manufacture a failing reproduction test, and do not alter observable
+     behavior, public APIs, error messages, ordering, persisted/wire formats,
+     or historical evidence.
+   - **No registry pollution:** Do not create or update `docs/audit.md` `Open`
+     entries for tidy items or skipped candidates; report suspected defects
+     and drifted copies for `$x-review`.
+   - **Atomic per-item commits:** Process one topic/cluster at a time, sweep
+     all incoming links/call sites in the same unit, validate against the
+     recorded baseline (`git diff --check`, links/anchors, YAML/metadata for
+     docs; fmt/lint/tests with required scratch isolation for code), stage
+     exact owned paths/hunks, and commit locally immediately. Leave versions
+     and tags unchanged.
 
 ## Report
 
-Each committed topic or cluster (commit hashes and subjects in order), what
-moved, consolidated, or changed, net line and duplication delta (for code),
-skipped uncertain items and reasons, claims or drifted copies routed to
-`$x-review`, validation run vs baseline, confirmation that versions and tags
-were left unchanged, and the untouched baseline.
+Committed topics/clusters (hashes and subjects in order), what moved or
+consolidated, net line/duplication delta (for code), skipped uncertain items
+and reasons, discrepancies or drifted copies routed to `$x-review`, validation
+vs baseline, confirmation versions/tags unchanged, and the untouched baseline.
