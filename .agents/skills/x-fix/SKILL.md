@@ -74,18 +74,24 @@ later:
    concrete reason the safe fix is disproportionate (or another repository
    policy ground such as unsupported targets); commit standalone registry-only
    dispositions (`Won't Fix`, `Rejected`, or pruning per repository policy)
-   immediately so dirty edits never carry over. Missing evidence, failed validation, or ownership overlap is a blocker
-   that leaves the entry `Open`, not a disposition. Continue with independent
-   safe units.
-6. **Self-review.** After all selected categories finish, re-review
-   `starting_HEAD..HEAD` and any uncommitted in-scope paths with the same
-   evidence standard. A newly confirmed in-scope defect enters this loop in its
-   category and gets its own immediate atomic commit. Track outstanding
-   findings in the existing registry or, if none exists, in the report.
-7. **Final gate.** Run the repository checks for the affected surface once on
-   the final state. Reuse checks that already passed on identical state. Leave
-   versions and tags unchanged; a composing `$x-overhaul` owns finalization. If
-   a gate is blocked, keep the validated commits and report the remaining work.
+   immediately so dirty edits never carry over. Never commit an unfixed `Open`
+   inventory ahead of actionable defects, and never clear the registry merely
+   to empty `Open`. Missing evidence, failed validation, or ownership overlap
+   is a blocker that leaves the entry `Open`, not a disposition. Continue with
+   independent safe units.
+6. **Self-review.** When running standalone, after all selected categories
+   finish, re-review `starting_HEAD..HEAD` and any uncommitted in-scope paths
+   with the same evidence standard. A newly confirmed in-scope defect enters
+   this loop in its category and gets its own immediate atomic commit. Track
+   outstanding findings in the existing registry or, if none exists, in the
+   report. (When composed inside `$x-overhaul` for one category `C`, return
+   after `C`'s fixes and standalone dispositions commit; `$x-overhaul` runs
+   the final cross-category review and gate once after category `9`.)
+7. **Final gate.** When running standalone, run the repository checks for the
+   affected surface once on the final state. Reuse checks that already passed
+   on identical state. Leave versions and tags unchanged; a composing
+   `$x-overhaul` owns finalization. If a gate is blocked, keep the validated
+   commits and report the remaining work.
 
 ## Report
 
