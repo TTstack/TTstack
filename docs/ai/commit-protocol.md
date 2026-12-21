@@ -1,7 +1,7 @@
 # Atomic Commit Protocol
 
 Checks by change class, used by development and validation workflows. Commit steps
-apply only when committing is authorized, including `$x-commit`. Use with
+apply only when committing is authorized, including `$x-fix` and `$x-bump-version`. Use with
 [workflow policy](workflow-policy.md). Check scope and support limits in
 [compatibility](../compatibility.md).
 

@@ -1,6 +1,6 @@
 ---
 name: x-fix
-description: Resolve selected review findings or open audit entries vertically by category (security last), one root cause per immediate validated local commit. Use only when the user explicitly invokes $x-fix.
+description: Resolve selected findings and commit each validated root-cause fix or owned unit atomically by category (security last). Use only when the user explicitly invokes $x-fix.
 ---
 
 # Repair selected findings
@@ -18,16 +18,19 @@ Work selected findings vertically by review category (non-security categories
 first, security-related categories last in ascending adversarial order),
 rechecking, repairing, validating, and committing **strictly one root cause at
 a time** so edits never pile up in the working tree. Leave versions and tags
-unchanged; `$x-commit` owns any eligible version/tag finalization.
+unchanged; `$x-bump-version` owns version and tag bumps.
 
 Registry path: `docs/audit.md` unless the project instructions name another.
 
 ## Input
 
 With an explicit review finding, use the report as input and match any existing
-registry entry. Otherwise select the open audit entries, optionally narrowed
-by finding ID or path. An absent registry leaves explicitly supplied findings
-actionable. Reject unknown options and preserve the selected scope.
+registry entry. With uncommitted owned `staged`/`worktree` changes (supplied
+directly or handed off by `$x-overhaul`), treat each coherent validated unit
+as an atomic commit target after repairing any confirmed defects inside it.
+Otherwise select the open audit entries, optionally narrowed by finding ID or
+path. An absent registry leaves explicitly supplied findings actionable. Reject
+unknown options and preserve the selected scope.
 
 ## Preflight
 
@@ -64,12 +67,16 @@ later:
    compatibility (public API, persisted or wire format). Never silently accept
    a breaking change: leave the entry `Open` and report it for the user's
    decision.
-4. **Immediate atomic commit (one finding → one commit).** The unit is the code
-   fix, its regression test, the affected documentation, and the disposition of
-   any matching registry entry. Verify the repair with the focused regression
-   and applicable checks before staging the exact paths, inspecting `git diff
-   --cached` (including `--check`), and committing immediately. Return the
-   owned working tree to clean before starting the next finding.
+4. **Immediate atomic commit (one root cause or coherent unit → one commit).**
+   The unit is the code fix (or owned validated change), its regression test,
+   the affected documentation, and the disposition of any matching registry
+   entry. Verify with the focused regression and applicable checks before
+   staging the exact paths or hunks, inspecting `git diff --cached` (including
+   `--check`), and committing immediately with the repository's configured
+   identity and message style. Preserve unrelated staged hunks (using an
+   isolated index or worktree if needed; leave inseparable overlap untouched
+   and report it). Format only owned files, and return the owned working tree
+   to clean before starting the next finding or unit.
 5. **Dispositions.** `Won't Fix` requires a confirmed real defect plus a
    concrete reason the safe fix is disproportionate (or another repository
    policy ground such as unsupported targets); commit standalone registry-only
@@ -85,15 +92,15 @@ later:
    this loop in its category and gets its own immediate atomic commit. Track
    outstanding findings in the existing registry or, if none exists, in the
    report. (When composed inside `$x-overhaul`, process the handed-off
-   findings in vertical category order — security last — repairing defects
-   inside uncommitted owned `staged`/`worktree` units in place for `$x-commit`
-   when needed, and leave the aggregate gate and version/tag finalization to
-   `$x-commit`.)
+   findings and any owned uncommitted `staged`/`worktree` units in vertical
+   category order — security last — atomically committing each validated root
+   cause or coherent unit immediately, and leave the final gate and
+   version/tag check to `$x-bump-version` / `$x-overhaul`.)
 7. **Final gate.** When running standalone, run the repository checks for the
    affected surface once on the final state. Reuse checks that already passed
-   on identical state. Leave versions and tags unchanged; `$x-commit` owns any
-   eligible version/tag finalization. If a gate is blocked, keep the validated
-   commits and report the remaining work.
+   on identical state. Leave versions and tags unchanged; `$x-bump-version` owns
+   version and tag bumps. If a gate is blocked, keep the validated commits and
+   report the remaining work.
 
 ## Report
 

@@ -1,0 +1,6 @@
+interface:
+  display_name: "TTstack Bump Version"
+  short_description: "Check version-bump eligibility and create one local bump commit"
+  default_prompt: "Use $x-bump-version to check whether a version bump (and optional local tag) is owed and perform it locally in this repository."
+policy:
+  allow_implicit_invocation: false

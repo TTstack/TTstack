@@ -20,9 +20,9 @@ The `x-` workflows retain their explicit-only policy through
 | --- | --- |
 | [$x-tidy-docs](../.agents/skills/x-tidy-docs/SKILL.md) | Reconcile documentation, examples, and skill metadata with their sources, committing each validated topic locally (versions unchanged) |
 | [$x-review](../.agents/skills/x-review/SKILL.md) | Review vertically by category (security last), update [docs/audit.md](audit.md) incrementally without committing, and report results |
-| [$x-fix](../.agents/skills/x-fix/SKILL.md) | Resolve confirmed registry findings vertically by category, one immediate validated commit per root cause |
-| [$x-commit](../.agents/skills/x-commit/SKILL.md) | Review intended worktree changes and commit each coherent root-cause unit locally |
-| [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Compose `$x-tidy-docs` → `$x-review` → `$x-fix` → `$x-commit` over one scope under a single ledger |
+| [$x-fix](../.agents/skills/x-fix/SKILL.md) | Resolve confirmed findings and atomically commit each validated root cause or owned unit |
+| [$x-bump-version](../.agents/skills/x-bump-version/SKILL.md) | Check version-bump eligibility and create at most one local bump commit |
+| [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Compose `$x-tidy-docs` → `$x-review` → `$x-fix` → `$x-bump-version` over one scope under a single ledger |
 | [$x-tidy-code](../.agents/skills/x-tidy-code/SKILL.md) | Merge duplicated code into its owner cluster by cluster in validated local commits (versions unchanged) |
 
 Every workflow is explicit-only and requires the user to select it.
@@ -42,7 +42,7 @@ $x-review staged
 $x-review all
 $x-overhaul
 $x-overhaul 1
-$x-commit .agents/skills docs/workflows.md
+$x-fix .agents/skills docs/workflows.md
 $x-tidy-docs docs/workflows.md
 ```
 

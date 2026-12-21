@@ -1,6 +1,6 @@
 ---
 name: x-overhaul
-description: Compose $x-tidy-docs -> $x-review -> $x-fix -> $x-commit over one scope under a single ledger. Use only when the user explicitly invokes $x-overhaul; empty scope selects the latest commit and all selects the whole repository.
+description: Compose $x-tidy-docs -> $x-review -> $x-fix -> $x-bump-version over one scope under a single ledger. Use only when the user explicitly invokes $x-overhaul; empty scope selects the latest commit and all selects the whole repository.
 ---
 
 # Scoped overhaul
@@ -17,12 +17,13 @@ file. Read the invocation arguments from the user prompt.
 `$x-overhaul` is syntactic sugar composing four child skills **strictly in
 order** under one baseline and ledger:
 
-`tidy-docs` → `review` → `fix` → `commit`
+`tidy-docs` → `review` → `fix` → `bump-version`
 
-Child skills own their operational protocols, safety checks, and repository
-rules; `$x-overhaul` owns only the phase sequence and the shared ledger. Local
-commits only. Creating a branch, pushing, opening a PR, publishing, deploying,
-amending, or rewriting history requires the user's explicit request.
+Child skills own their operational protocols, atomic commits, safety checks,
+and repository rules; `$x-overhaul` owns only the phase sequence, the shared
+ledger, and the final aggregate gate before Phase 4. Local commits only.
+Creating a branch, pushing, opening a PR, publishing, deploying, amending, or
+rewriting history requires the user's explicit request.
 
 ## Input
 
@@ -48,8 +49,9 @@ Execute the four stages **strictly in order** without reordering or
 interleaving:
 
 1. **Tidy ([`$x-tidy-docs`](../x-tidy-docs/SKILL.md)):** Reconcile in-scope
-   documentation, examples, API docs, and skill metadata against their sources.
-   Route code-vs-contract contradictions to Phase 2.
+   documentation, examples, API docs, and skill metadata against their sources,
+   committing each validated topic locally. Route code-vs-contract
+   contradictions to Phase 2.
 2. **Review ([`$x-review`](../x-review/SKILL.md)):** Run in composed read-only
    mode over the frozen scope, walking the
    [vertical review categories](../x-review/SKILL.md#vertical-review-categories-security-last)
@@ -57,16 +59,15 @@ interleaving:
    confirmed findings and rechecked registry entries directly to Phase 3.
 3. **Fix ([`$x-fix`](../x-fix/SKILL.md)):** Resolve the handed-off findings and
    intersecting registry entries in vertical category order (security last),
-   keeping edits clean per root cause (defects inside uncommitted owned
-   `staged`/`worktree` units are repaired in place for Phase 4 to commit with
-   their owning unit). Record outcomes and blockers in the ledger.
-4. **Commit ([`$x-commit`](../x-commit/SKILL.md)):** Run as the final stage:
-   commit any remaining owned `staged`/`worktree` units that passed review and
-   repair, run the repository's final gate once on the stable aggregate state
-   (`all` runs the full gate even with no fixes; reuse identical-state passes),
-   and execute `$x-commit`'s owed version/tag finalization step once when the
-   gate passed and no in-scope `Open` entry or coverage gap remains (never an
-   empty commit; if blocked, keep validated commits and report the owed step).
+   **atomically committing** each validated root cause (and any owned
+   `staged`/`worktree` unit that passed review and repair) one by one as work
+   progresses. Record outcomes and blockers in the ledger.
+4. **Bump version ([`$x-bump-version`](../x-bump-version/SKILL.md)):** Run the
+   repository's final gate once on the stable aggregate state (`all` runs the
+   full gate even with no fixes; reuse identical-state passes), then invoke
+   [`$x-bump-version`](../x-bump-version/SKILL.md) once when the gate passed
+   and no in-scope `Open` entry or coverage gap remains (never an empty commit;
+   if blocked, keep validated commits and report the owed step).
 
 ## Report
 

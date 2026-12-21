@@ -1,6 +1,0 @@
-interface:
-  display_name: "TTstack Commit"
-  short_description: "Review and commit intended worktree changes in atomic local units"
-  default_prompt: "Use $x-commit to validate and commit intended worktree changes one coherent root-cause unit at a time in this repository."
-policy:
-  allow_implicit_invocation: false
