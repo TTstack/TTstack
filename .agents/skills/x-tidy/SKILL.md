@@ -47,13 +47,17 @@ linters for the affected surface **before** handoff and record the baseline.
      historical revisions/config/units/limits, runnable examples, and fixtures.
      When implementation contradicts an intended guarantee, omit it from the
      cleanup list and route it to `$x-review`.
-   - **Code:** Look for clearly identical or near-duplicate logic with an
-     **existing** owner (no new `common`/`utils` dump, no single-caller
-     wrapper). Classify every difference as provably accidental vs
-     intentional/uncertain. If copies already drifted in behavior, omit them and
-     route them to `$x-review`.
+   - **Code:** Look for copied-and-patched functions, parallel match/if chains,
+     repeated literal tables, format strings and magic numbers, duplicated
+     config parsing, or copy-pasted tests with an **existing** owner (no new
+     `common`/`utils` dump, no single-caller wrapper). Use `git log -S` for
+     copies that diverged over time and rank candidates by cost (duplicated
+     lines, copy count, churn, blast radius). Classify every difference as
+     provably accidental vs intentional/uncertain. If copies already drifted in
+     behavior, omit them and route them to `$x-review`.
    - **Stop gate:** Omit anything uncertain—ambiguous owner, unverifiable
-     claim, unproven behavioral equivalence (error messages, ordering, panics,
+     claim, moving content required by a contract into a page that does not own
+     it, unproven behavioral equivalence (error messages, ordering, panics,
      feature gates, lock/drop order, edge cases), speculative abstraction, mode
      flags, public/persisted/wire-format change, or unowned baseline overlap.
      Record omitted items for the report instead of guessing.
@@ -75,10 +79,12 @@ linters for the affected surface **before** handoff and record the baseline.
      and drifted copies for `$x-review`.
    - **Atomic per-item commits:** Process one topic/cluster at a time, sweep
      all incoming links/call sites in the same unit, validate against the
-     recorded baseline (`git diff --check`, links/anchors, YAML/metadata for
-     docs; fmt/lint/tests with required scratch isolation for code), stage
-     exact owned paths/hunks, and commit locally immediately. Leave versions
-     and tags unchanged.
+     recorded baseline (`git diff --check`, links/anchors, affected examples
+     against source or a real command, and YAML/metadata for docs;
+     fmt/lint/tests with required scratch isolation and no public API,
+     persisted-format, or wire-format change for code), stage exact owned
+     paths/hunks, and commit locally immediately. Leave versions and tags
+     unchanged.
 
 ## Report
 

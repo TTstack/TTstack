@@ -30,7 +30,9 @@ directly or handed off by `$x-overhaul`), treat each coherent validated unit
 as an atomic commit target after repairing any confirmed defects inside it.
 Otherwise select the open audit entries, optionally narrowed by finding ID or
 path. An absent registry leaves explicitly supplied findings actionable. Reject
-unknown options and preserve the selected scope.
+option-like input and unknown flags; place Git pathspecs after `--`, treat an
+unmatched pathspec as selecting nothing, and keep explicit path restrictions
+even when a summary is supplied in ordinary prompt text.
 
 ## Preflight
 
@@ -63,20 +65,25 @@ later:
    reproduced deterministically, say `"traced, not reproduced"` in the commit
    message instead of claiming a reproduction.
 3. **Fix the root cause.** Keep the fix minimal and sweep sibling callers of
-   the same root cause. Check error chains, cleanup paths, feature gates, and
-   compatibility (public API, persisted or wire format). Never silently accept
-   a breaking change: leave the entry `Open` and report it for the user's
-   decision.
+   the same root cause. Check error chains, cleanup paths, concurrency and
+   global state, feature gates, and compatibility (public API, persisted or
+   wire format). Never silently accept a breaking change: leave the entry
+   `Open` and report it for the user's decision.
 4. **Immediate atomic commit (one root cause or coherent unit → one commit).**
    The unit is the code fix (or owned validated change), its regression test,
    the affected documentation, and the disposition of any matching registry
-   entry. Verify with the focused regression and applicable checks before
-   staging the exact paths or hunks, inspecting `git diff --cached` (including
-   `--check`), and committing immediately with the repository's configured
-   identity and message style. Preserve unrelated staged hunks (using an
-   isolated index or worktree if needed; leave inseparable overlap untouched
-   and report it). Format only owned files, and return the owned working tree
-   to clean before starting the next finding or unit.
+   entry. If a confirmed defect inside an owned uncommitted unit cannot be
+   fixed safely now (such as an unapproved break or failed validation), leave
+   that unit uncommitted, record the actionable finding in `docs/audit.md`
+   where applicable, and continue with independent units. Verify with the
+   focused regression and applicable checks (using a disposable worktree when
+   unrelated dirty baseline could affect the result) before staging the exact
+   paths or hunks, inspecting `git diff --cached` (including `--check`), and
+   committing immediately with the repository's configured identity and message
+   style. Preserve unrelated staged hunks (using an isolated index or worktree
+   if needed; leave inseparable overlap untouched and report it). Format only
+   owned files, and return the owned working tree to clean before starting the
+   next finding or unit.
 5. **Dispositions.** `Won't Fix` requires a confirmed real defect plus a
    concrete reason the safe fix is disproportionate (or another repository
    policy ground such as unsupported targets); commit standalone registry-only

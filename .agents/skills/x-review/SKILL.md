@@ -96,15 +96,17 @@ non-security categories (`1`–`6`), with more directly adversarial topics last:
 1. **Documentation, Contracts & Metadata Alignment** — guides, API docs/rustdoc,
    specs, examples, and skill/UI metadata vs actual code and contracts.
 2. **API Semantics, Core Domain Logic & Boundary Conditions** — public exports,
-   defaults, domain invariants, state transitions, edge/range bounds, and
-   reachable incomplete placeholders.
+   defaults, domain invariants, state transitions, edge/range bounds
+   (empty/single-entry, `[start, end)`, split/merge edges), and reachable
+   incomplete placeholders (`todo!`, `unimplemented!`, stubs).
 3. **Persistence, Format Compatibility & Crash Recovery** — multi-step durable
    transitions, sync/publication order,
    interrupted-write/torn-tail/staged-root recovery, reopen consistency, and
    persisted/wire/schema compatibility.
 4. **Error Handling, Failure Propagation & Resource Lifecycle** — typed error
-   classification/chains, fail-stop latches, partial-failure rollback/cleanup,
-   bounded memory and queues/buffers, FD/handle/temp-file cleanup, and teardown.
+   classification/chains, fail-stop latches, post-commit error rules,
+   partial-failure rollback/cleanup, bounded memory and queues/buffers,
+   FD/handle/temp-file/orphan cleanup, and teardown.
 5. **Concurrency, Synchronization & Ordering** — lock order, deadlock/convoy
    avoidance, lock scope across I/O or heavy work, waiter/wakeup barriers,
    resource/namespace exclusion, atomics, and snapshot isolation.
@@ -113,9 +115,10 @@ non-security categories (`1`–`6`), with more directly adversarial topics last:
    isolation, lint suppressions (such as `#[allow(...)]`), feature flags, and
    CI/build parity.
 7. **Security I — Memory & Aliasing Safety (`unsafe` Soundness)** — `unsafe`
-   blocks, raw pointers, arenas/slabs, FFI/syscalls, `Send`/`Sync`, provenance,
-   aliasing exclusion, and `// SAFETY:` preconditions (or fast-verify language
-   memory-safety guarantees when none exist in scope).
+   blocks, raw pointers, arenas/slabs, FFI/syscalls, `Send`/`Sync`,
+   Stacked/Tree Borrows provenance, aliasing exclusion, and `// SAFETY:`
+   preconditions (or fast-verify `#![deny(unsafe_code)]`/`#![forbid(unsafe_code)]`
+   and language memory-safety guarantees when none exist in scope).
 8. **Security II — Data Storage, Decoding & Untrusted-Record Safety** —
    malformed/truncated persisted or wire records, integer/length/offset
    overflow and narrowing before allocation/slicing,
@@ -123,8 +126,8 @@ non-security categories (`1`–`6`), with more directly adversarial topics last:
    amplification, and cryptographic/Merkle proof soundness.
 9. **Security III — Isolation, Privilege & Adversarial Boundary Security (last)**
    — path traversal, symlink/FIFO/device substitution, lock/permission
-   boundaries, secret/env hygiene, and (when present) command/prompt injection
-   and sandbox/transport isolation.
+   boundaries, secret/env hygiene, and (when present) command, argument, or
+   prompt injection and sandbox/transport isolation.
 
 ## Review and report
 
