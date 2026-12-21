@@ -1,6 +1,6 @@
 interface:
   display_name: "TTstack Fix"
-  short_description: "Repair selected findings in validated local commits"
-  default_prompt: "Use $x-fix to repair selected findings in validated local commits in this repository."
+  short_description: "Repair selected findings per root cause in validated local commits"
+  default_prompt: "Use $x-fix to repair selected findings vertically by category, committing each validated root cause locally in this repository."
 policy:
   allow_implicit_invocation: false

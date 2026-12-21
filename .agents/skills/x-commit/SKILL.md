@@ -1,6 +1,6 @@
 ---
 name: x-commit
-description: Validate intended worktree changes and create atomic local commits. Use only when the user explicitly invokes $x-commit.
+description: Validate intended worktree changes and create atomic local commits incrementally, one coherent root-cause unit at a time. Use only when the user explicitly invokes $x-commit.
 ---
 
 # Commit intended changes
@@ -14,8 +14,9 @@ Continue with the available rules when either file is absent.
 Resolve all paths from the Git top level; Markdown links are relative to this
 file. Read the invocation arguments from the user prompt.
 
-Validate and commit the selected changes locally. Follow the repository's
-release policy for any required version update or local tag.
+Validate and commit the selected changes locally **one coherent root-cause unit
+at a time** as each unit passes checks. Leave versions and tags unchanged;
+`$x-overhaul` owns any eligible finalization.
 
 Registry path: `docs/audit.md` unless the project instructions name another.
 
@@ -33,35 +34,42 @@ path restrictions even when the user also supplies a summary.
 Run `git status --short --branch` and record the staged, unstaged, and
 untracked baseline plus the starting `HEAD` and the current version. Identify
 owned paths and hunks; preserve staged boundaries and unrelated work. If
-nothing is intended and no version step is owed, report that and stop.
+nothing is intended, report that and stop.
 
 ## Protocol
 
-1. **Freeze units.** Split the intended diff into coherent units by root cause
-   or behavior, each with its tests and documentation. Freeze each unit's
-   paths and hunks before editing.
-2. **Review each unit.** Read full implementations, callers, and the owning
+Partition the intended diff into coherent units by root cause or behavior (each
+with its tests and documentation), then process **strictly one unit end-to-end
+at a time**—do not accumulate extra edits across units or defer committing
+validated clean units until the end:
+
+1. **Freeze unit paths/hunks.** Identify the exact paths and hunks belonging to
+   this single unit before touching anything.
+2. **Review the unit.** Read full implementations, callers, and the owning
    contracts. Check invariants, boundary and failure paths, concurrency and
    global state, feature isolation, and public or persisted compatibility.
    Refute candidates against the evidence before acting; merge same-root
    findings.
-3. **Defer repairs.** Report confirmed defects with their locations
-   and leave the affected unit for repair. Where a registry exists, record an
-   actionable finding according to its rules. Continue with independent units.
-4. **Validate.** Run the repository's formatting, lint, build, and test
-   gates for the affected surface. Validate in a disposable worktree when
-   other dirty baseline could affect the result. Format only owned files.
-5. **Commit.** Stage exact paths or hunks, inspect `git diff --cached`
-   (including `--check`), and commit with the repository's configured identity
-   and message style. One root cause per commit. Preserve unrelated staged hunks:
-   use an isolated index or worktree if other changes are already staged.
-   When overlap cannot be separated safely, leave it untouched, report it, and
-   continue with independent units.
-6. **Finalize.** Review the aggregate diff once, then complete the owed version
-   or release step under the repository's policy. Reuse unchanged-state
-   results; a composing `$x-overhaul` owns finalization for its invocation.
+3. **Hold defective units.** If the unit contains a confirmed defect, report it
+   with exact locations, leave that unit uncommitted for repair, record an
+   actionable finding in `docs/audit.md` where applicable, and move immediately
+   to the next independent unit.
+4. **Validate the unit.** Run the repository's formatting, lint, build, and test
+   gates for the unit's affected surface. Validate in a disposable worktree
+   when other dirty baseline could affect the result. Format only owned files.
+5. **Commit immediately.** Stage exact paths or hunks for this unit, inspect
+   `git diff --cached` (including `--check`), and commit immediately with the
+   repository's configured identity and message style. One root cause per
+   commit. Preserve unrelated staged hunks: use an isolated index or worktree
+   if other changes are already staged. When overlap cannot be separated
+   safely, leave it untouched, report it, and continue with independent units.
+6. **Finalize.** After the last unit commits, review the aggregate
+   `starting_HEAD..HEAD` diff once and reuse unchanged-state results. Leave
+   versions and tags unchanged; a composing `$x-overhaul` owns finalization for
+   its invocation.
 
 ## Report
 
-Scope, units held for repair, validation run, compatibility impact, commit hashes and
-subjects, version outcome, and the baseline left untouched.
+Scope, units held for repair, validation run, compatibility impact, commit
+hashes and subjects in order, confirmation that versions and tags were left
+unchanged, and the baseline left untouched.

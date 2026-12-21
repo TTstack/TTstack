@@ -1,6 +1,6 @@
 ---
 name: x-review
-description: Inspect a selected Git scope and report evidence-backed defects. Use only when the user explicitly invokes $x-review.
+description: Inspect a selected Git scope vertically by review objective category (security last), incrementally record verified defects in the findings registry after each category, and report evidence-backed results. Use only when the user explicitly invokes $x-review.
 ---
 
 # Review a change
@@ -15,23 +15,28 @@ Keep the checkout, index, refs and every tracked file other than the findings
 registry read-only. If verification needs to generate files, use a disposable
 snapshot.
 
-## Record the findings
+## Record the findings incrementally
 
 The findings registry (`docs/audit.md` unless the project instructions name
-another) is the deliverable, not a note appended to one. Complete these steps
-before writing the response:
+another) is the deliverable, not a note appended to one. Update it
+**incrementally upon completing each vertical category** rather than deferring
+all writes until the end of the run:
 
 1. Open the registry and use the entry format it already uses.
-2. Append every confirmed finding to `Open`, deduplicated by root cause, ordered
-   by severity.
-3. Recheck the existing entries the scope covers. Keep a disposition that still
-   holds, revise one whose basis changed, and remove an entry whose defect no
-   longer reproduces.
+2. Append every confirmed finding for the completed category to `Open`,
+   deduplicated by root cause and maintaining `CRITICAL -> LOW` severity order
+   (or `Won't Fix` when repository policy specifies that disposition, such as
+   unsupported architectures).
+3. Recheck the existing registry entries that the scope and current category
+   cover. Keep a disposition that still holds, revise one whose basis changed,
+   and move or remove an entry per repository policy when its defect no longer
+   reproduces.
 4. Preserve unrelated entries and the file's structure.
 
-Say in the response which entries you added, revised or removed. When the
-repository has no registry, keep the findings in the response and do not create
-one. This edit is the only change a review makes; never commit it.
+Say in the response which entries you added, revised or removed (grouped by
+category). When the repository has no registry, keep the findings in the
+response and do not create one. Editing `docs/audit.md` is the only change a
+review makes; never stage or commit it.
 
 ## Select the scope
 
@@ -65,16 +70,66 @@ diff to every file. When N exceeds the count, the requested scope does not exist
 and the review stops per the rule above. For a historical selection, distinguish
 a still-present regression from one already repaired at HEAD.
 
+## Vertical review categories (security last)
+
+Audit the selected snapshot **vertically, one fine-grained objective category
+at a time**, in strict order. Complete each category—including refuting
+candidates against guards, caller obligations, and tests, and updating
+`docs/audit.md` on disk—before advancing to the next category. **At most one
+category `C` may be active at any time:** never pre-scan future categories,
+never launch `run_workflow` scripts or parallel multi-category subagent
+matrices (`1..9` or `2..9`), and **never begin inspecting Security categories
+`7`–`9` until categories `1`–`6` have each completed and persisted their
+updates to `docs/audit.md`**. Prefer direct in-session inspection of category
+`C` (delegating at most 1–2 bounded read-only file-slice helpers scoped
+exclusively to active category `C` when `all` genuinely requires it). If a
+narrow scope has no surface in a category, verify that briefly and advance
+without reordering. Always keep security-related categories (`7`–`9`) after all
+non-security categories (`1`–`6`), with more directly adversarial topics last:
+
+1. **Documentation, Contracts & Metadata Alignment** — guides, API docs/rustdoc,
+   specs, examples, and skill/UI metadata vs actual code and contracts.
+2. **API Semantics, Core Domain Logic & Boundary Conditions** — public exports,
+   defaults, domain invariants, state transitions, edge/range bounds, and
+   reachable incomplete placeholders.
+3. **Persistence, Format Compatibility & Crash Recovery** — multi-step durable
+   transitions, sync/publication order,
+   interrupted-write/torn-tail/staged-root recovery, reopen consistency, and
+   persisted/wire/schema compatibility.
+4. **Error Handling, Failure Propagation & Resource Lifecycle** — typed error
+   classification/chains, fail-stop latches, partial-failure rollback/cleanup,
+   bounded memory and queues/buffers, FD/handle/temp-file cleanup, and teardown.
+5. **Concurrency, Synchronization & Ordering** — lock order, deadlock/convoy
+   avoidance, lock scope across I/O or heavy work, waiter/wakeup barriers,
+   resource/namespace exclusion, atomics, and snapshot isolation.
+6. **Performance, Test Fidelity & Build/CI Gates** — quantified hot/warm-path
+   regressions, regression test coverage/fidelity, parallel-test and scratch
+   isolation, lint suppressions (such as `#[allow(...)]`), feature flags, and
+   CI/build parity.
+7. **Security I — Memory & Aliasing Safety (`unsafe` Soundness)** — `unsafe`
+   blocks, raw pointers, arenas/slabs, FFI/syscalls, `Send`/`Sync`, provenance,
+   aliasing exclusion, and `// SAFETY:` preconditions (or fast-verify language
+   memory-safety guarantees when none exist in scope).
+8. **Security II — Data Storage, Decoding & Untrusted-Record Safety** —
+   malformed/truncated persisted or wire records, integer/length/offset
+   overflow and narrowing before allocation/slicing,
+   checksum/CRC/header/tag/codec validation, bounded decoding without
+   amplification, and cryptographic/Merkle proof soundness.
+9. **Security III — Isolation, Privilege & Adversarial Boundary Security (last)**
+   — path traversal, symlink/FIFO/device substitution, lock/permission
+   boundaries, secret/env hygiene, and (when present) command/prompt injection
+   and sandbox/transport isolation.
+
 ## Review and report
 
-Read the owning contracts, implementations, callers and tests in the selected
-snapshot. Check reachable boundary and failure paths, concurrency and public
-or persisted compatibility where relevant. Test each candidate against existing
-guards and caller obligations. For a full review, track coverage and identify
-any gaps.
+Within each category, read the owning contracts, implementations, callers, and
+tests in the selected snapshot and test every candidate against existing guards
+and caller obligations. For a full review, track coverage by category and
+tracked file and identify any gaps.
 
-Group findings by root cause and order them by impact. Give the location, the
-trigger, the observed or traced outcome, and the evidence that distinguishes
-it from correct behavior. Reference existing audit IDs when applicable.
-Report the scope, checks performed and remaining limits, including when no
-confirmed findings remain.
+Group confirmed findings by category and root cause, ordered by impact. Give
+the location, the trigger, the observed or traced outcome, and the evidence
+that distinguishes it from correct behavior. Reference existing audit IDs when
+applicable. Report the scope, category coverage, `docs/audit.md` changes,
+checks performed, and remaining limits, including when no confirmed findings
+remain.

@@ -19,11 +19,11 @@ The `x-` workflows retain their explicit-only policy through
 | Skill | Purpose |
 | --- | --- |
 | [$x-tidy-docs](../.agents/skills/x-tidy-docs/SKILL.md) | Reconcile documentation, examples, and skill metadata with their sources, committing each validated topic locally (versions unchanged) |
-| [$x-review](../.agents/skills/x-review/SKILL.md) | Record verified findings from the selected scope in [docs/audit.md](audit.md) without committing them, and report them |
-| [$x-fix](../.agents/skills/x-fix/SKILL.md) | Resolve confirmed registry findings, one validated commit per root cause |
-| [$x-commit](../.agents/skills/x-commit/SKILL.md) | Review intended worktree changes and create atomic local commits |
-| [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Reconcile docs, review, fix, and commit one scope under a single ledger |
-| [$x-tidy-code](../.agents/skills/x-tidy-code/SKILL.md) | Merge duplicated code into its owner without changing behavior |
+| [$x-review](../.agents/skills/x-review/SKILL.md) | Review vertically by category (security last), update [docs/audit.md](audit.md) incrementally without committing, and report results |
+| [$x-fix](../.agents/skills/x-fix/SKILL.md) | Resolve confirmed registry findings vertically by category, one immediate validated commit per root cause |
+| [$x-commit](../.agents/skills/x-commit/SKILL.md) | Review intended worktree changes and commit each coherent root-cause unit locally |
+| [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Audit and repair one scope vertically by category (security last) in atomic local commits under a single ledger |
+| [$x-tidy-code](../.agents/skills/x-tidy-code/SKILL.md) | Merge duplicated code into its owner cluster by cluster in validated local commits (versions unchanged) |
 
 Every workflow is explicit-only and requires the user to select it.
 

@@ -46,11 +46,11 @@ invocation. Arguments are plain prompt text.
 | Skill | Input | Result |
 |---|---|---|
 | [`$x-tidy-docs`](.agents/skills/x-tidy-docs/SKILL.md) | All documentation by default, or selected paths. | Reconciles guides, examples, and skill metadata with their sources, committing each validated topic locally (versions unchanged). |
-| [`$x-review`](.agents/skills/x-review/SKILL.md) | Latest commit by default, or `N`, a revision, `<a>..<b>`, `staged`, `worktree`, `all`. | Records verified findings in [`docs/audit.md`](docs/audit.md) without committing them, and reports them in the response. |
-| [`$x-fix`](.agents/skills/x-fix/SKILL.md) | Open audit entries or a selected review finding. | Fixes each root cause with one validated local commit. |
-| [`$x-commit`](.agents/skills/x-commit/SKILL.md) | Intended worktree changes, optionally Git pathspecs. | Validates and locally commits the selected changes. |
-| [`$x-overhaul`](.agents/skills/x-overhaul/SKILL.md) | Same scopes as `$x-review`. | Reconciles docs, reviews, fixes, and commits one scope under a single ledger. |
-| [`$x-tidy-code`](.agents/skills/x-tidy-code/SKILL.md) | A path, crate/module, or nothing for the whole workspace. | Extracts duplicated code to its owner and reports the net duplication change. |
+| [`$x-review`](.agents/skills/x-review/SKILL.md) | Latest commit by default, or `N`, a revision, `<a>..<b>`, `staged`, `worktree`, `all`. | Reviews vertically by category (security last), updates [`docs/audit.md`](docs/audit.md) incrementally without committing, and reports results. |
+| [`$x-fix`](.agents/skills/x-fix/SKILL.md) | Open audit entries or a selected review finding. | Fixes each root cause vertically by category with one immediate validated local commit. |
+| [`$x-commit`](.agents/skills/x-commit/SKILL.md) | Intended worktree changes, optionally Git pathspecs. | Validates and locally commits each coherent root-cause unit incrementally. |
+| [`$x-overhaul`](.agents/skills/x-overhaul/SKILL.md) | Same scopes as `$x-review`. | Audits and repairs one scope vertically by category (security last) in atomic local commits under a single ledger. |
+| [`$x-tidy-code`](.agents/skills/x-tidy-code/SKILL.md) | A path, crate/module, or nothing for the whole workspace. | Merges duplicated code into its owner cluster by cluster in validated local commits (versions unchanged). |
 
 These skills are user-invoked only. Commits are local; push, PR, tag, and
 history rewrites require the user's explicit request.

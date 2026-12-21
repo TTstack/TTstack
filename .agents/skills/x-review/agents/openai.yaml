@@ -1,6 +1,6 @@
 interface:
   display_name: "TTstack Review"
-  short_description: "Record verified defects in docs/audit.md and report them"
-  default_prompt: "Use $x-review to record verified defects in docs/audit.md without committing them and report them for the selected git scope in this repository."
+  short_description: "Review a scope vertically by category and update the findings registry"
+  default_prompt: "Use $x-review to inspect the selected Git scope vertically by category (security last) and update the findings registry in this repository."
 policy:
   allow_implicit_invocation: false
