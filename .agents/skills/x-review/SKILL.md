@@ -38,10 +38,11 @@ category). When the repository has no registry, keep the findings in the
 response and do not create one. Editing `docs/audit.md` is the only change a
 standalone review makes; never stage or commit it.
 
-When composed inside `$x-overhaul` for one category `C`, keep the checkout
-(including `docs/audit.md`) read-only and hand `C`'s confirmed findings and
-rechecked registry entries directly to `$x-fix`, so unfixed `Open` edits are
-never left behind before fixes commit.
+When composed inside `$x-overhaul`, keep the checkout (including
+`docs/audit.md`) read-only while walking all categories strictly in order
+(security last), and hand the confirmed findings and rechecked registry entries
+directly to `$x-fix`, so unfixed `Open` edits are never left behind before
+fixes commit.
 
 ## Select the scope
 

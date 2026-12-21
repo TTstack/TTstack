@@ -84,9 +84,11 @@ later:
    with the same evidence standard. A newly confirmed in-scope defect enters
    this loop in its category and gets its own immediate atomic commit. Track
    outstanding findings in the existing registry or, if none exists, in the
-   report. (When composed inside `$x-overhaul` for one category `C`, return
-   after `C`'s fixes and standalone dispositions commit; `$x-overhaul` runs
-   the final cross-category review and gate once after category `9`.)
+   report. (When composed inside `$x-overhaul`, process the handed-off
+   findings in vertical category order — security last — repairing defects
+   inside uncommitted owned `staged`/`worktree` units in place for `$x-commit`
+   when needed, and leave the aggregate gate and version/tag finalization to
+   `$x-commit`.)
 7. **Final gate.** When running standalone, run the repository checks for the
    affected surface once on the final state. Reuse checks that already passed
    on identical state. Leave versions and tags unchanged; `$x-commit` owns any
