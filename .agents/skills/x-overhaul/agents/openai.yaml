@@ -1,6 +1,6 @@
 interface:
   display_name: "TTstack Overhaul"
-  short_description: "Compose $x-tidy, $x-review, $x-fix, $x-record, and $x-bump-version in order"
-  default_prompt: "Use $x-overhaul to run $x-tidy -> $x-review -> $x-fix -> $x-record -> $x-bump-version over the selected scope in this repository."
+  short_description: "Compose $x-tidy, $x-review-audit, $x-fix, $x-review-record, and $x-bump-version in order"
+  default_prompt: "Use $x-overhaul to run $x-tidy -> $x-review-audit -> $x-fix -> $x-review-record -> $x-bump-version over the selected scope in this repository."
 policy:
   allow_implicit_invocation: false

@@ -19,11 +19,12 @@ The `x-` workflows retain their explicit-only policy through
 | Skill | Purpose |
 | --- | --- |
 | [$x-tidy](../.agents/skills/x-tidy/SKILL.md) | Conservatively reconcile verified docs and provably safe code duplicates per validated local commit (versions unchanged) |
-| [$x-review](../.agents/skills/x-review/SKILL.md) | Review vertically by category (security last) and report structured findings, strictly read-only |
-| [$x-record](../.agents/skills/x-record/SKILL.md) | Persist review findings and dispositions into [docs/audit.md](audit.md) as one registry-only local commit |
+| [$x-review](../.agents/skills/x-review/SKILL.md) | Compose `$x-review-audit` → `$x-review-record`: audit, then persist the findings in one registry-only local commit |
+| [$x-review-audit](../.agents/skills/x-review-audit/SKILL.md) | Audit vertically by category (security last) and report structured findings, strictly read-only |
+| [$x-review-record](../.agents/skills/x-review-record/SKILL.md) | Persist review findings and dispositions into [docs/audit.md](audit.md) as one registry-only local commit |
 | [$x-fix](../.agents/skills/x-fix/SKILL.md) | Resolve confirmed findings and atomically commit each validated root cause or owned unit |
 | [$x-bump-version](../.agents/skills/x-bump-version/SKILL.md) | Check version-bump eligibility and create at most one local bump commit |
-| [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Compose `$x-tidy` → `$x-review` → `$x-fix` → `$x-record` → `$x-bump-version` over one scope under a single ledger |
+| [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Compose `$x-tidy` → `$x-review-audit` → `$x-fix` → `$x-review-record` → `$x-bump-version` over one scope under a single ledger |
 
 Every workflow is explicit-only and requires the user to select it.
 

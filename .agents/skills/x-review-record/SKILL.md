@@ -1,12 +1,12 @@
 ---
-name: x-record
-description: Persist review findings, verdicts, and dispositions into the findings registry as one registry-only local commit. Use only when the user explicitly invokes $x-record.
+name: x-review-record
+description: Persist review findings, verdicts, and dispositions into the findings registry as one registry-only local commit. Use only when the user explicitly invokes $x-review-record.
 ---
 
 # Record findings
 
 Before preflight, read `.agents/skill-rules/common.md` and then
-`.agents/skill-rules/x-record.md` from the Git root if present.
+`.agents/skill-rules/x-review-record.md` from the Git root if present.
 Use the skill-specific rules for repository details such as the registry
 path, entry format, severities, or disposition policy. Apply them within the
 selected scope and the user's authorization. Continue with the available rules
@@ -15,16 +15,16 @@ when either file is absent.
 Resolve all paths from the Git top level; Markdown links are relative to this
 file. Read the invocation arguments from the user prompt.
 
-`$x-record` is the only skill whose sole job is writing the findings registry
+`$x-review-record` is the only skill whose sole job is writing the findings registry
 (`docs/audit.md` unless the project instructions name another). It consumes the
-structured report produced by [`$x-review`](../x-review/SKILL.md) and creates
+structured report produced by [`$x-review-audit`](../x-review-audit/SKILL.md) and creates
 **one atomic registry-only local commit**. Change no other file, leave versions
 and tags unchanged, and never push, amend, or rewrite history unless explicitly
 requested.
 
 ## Input
 
-The findings report from the current `$x-review` run, handed off by
+The findings report from the current `$x-review-audit` run, handed off by
 `$x-overhaul`, or supplied explicitly by the user (each finding with `id`,
 `category`, `severity`, `location`, `trigger`, `outcome`, `evidence`,
 `disposition`, plus registry verdicts). Optional finding IDs or paths narrow

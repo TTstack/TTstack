@@ -48,7 +48,7 @@ With an empty selection, report it and stop without changing versions or tags.
 ## Protocol
 
 Order the selected findings by the
-[vertical review categories in `$x-review`](../x-review/SKILL.md#vertical-review-categories-security-last)
+[vertical review categories in `$x-review-audit`](../x-review-audit/SKILL.md#vertical-review-categories-security-last)
 (non-security categories `1`–`6` first, security-related categories `7`–`9`
 last in ascending adversarial order), and `CRITICAL -> LOW` within each
 category. Treat any issue tied to memory/aliasing safety, untrusted-input or

@@ -1,6 +1,6 @@
 # Audit Findings
 
-> Maintained by `$x-record` and `$x-fix` (and `$x-overhaul` through them).
+> Maintained by `$x-review-record` and `$x-fix` (and `$x-overhaul` through them).
 > Entry format and severities: [review core](ai/review-core.md#5-audit-registry).
 > Dated design-review dispositions and resolved history live in Git and the
 > dated validation reports; this registry keeps only current findings.

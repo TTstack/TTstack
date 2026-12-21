@@ -1,0 +1,6 @@
+interface:
+  display_name: "TTstack Review Record"
+  short_description: "Persist review findings to the registry in one local commit"
+  default_prompt: "Use $x-review-record to persist the review findings and dispositions into the findings registry as one registry-only local commit in this repository."
+policy:
+  allow_implicit_invocation: false

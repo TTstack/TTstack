@@ -1,136 +1,50 @@
 ---
 name: x-review
-description: Inspect a selected Git scope vertically by review objective category (security last) and report evidence-backed findings in a fixed structured format, strictly read-only (persist them with $x-record). Use only when the user explicitly invokes $x-review.
+description: Compose $x-review-audit -> $x-review-record over one scope. Audit a Git scope read-only by category (security last), then persist the findings into the registry as one registry-only local commit. Use only when the user explicitly invokes $x-review; empty scope selects the latest commit and all selects the whole repository.
 ---
 
-# Review a change
+# Review (audit, then record)
 
 Before preflight, read `.agents/skill-rules/common.md` and then
 `.agents/skill-rules/x-review.md` from the Git root if present.
-Use the skill-specific rules for repository details such as checks or release
-criteria. Apply them within the selected scope and the user's authorization.
-Continue with the available rules when either file is absent.
+Use the skill-specific rules for repository details. Apply them within the
+selected scope and the user's authorization. Continue with the available rules
+when either file is absent.
 
-**Strictly read-only.** Keep the checkout, index, refs and every tracked file
-(including the findings registry) unchanged, and never stage or commit. If
-verification needs to generate files, use a disposable snapshot. Persisting
-findings is the job of `$x-record`; this skill only produces the report that
-`$x-fix` and `$x-record` consume.
+Resolve all paths from the Git top level; Markdown links are relative to this
+file. Read the invocation arguments from the user prompt.
 
-## Read the registry, never write it
+`$x-review` is syntactic sugar composing two child skills **strictly in order**
+under one baseline:
 
-Read the findings registry (`docs/audit.md` unless the project instructions
-name another) to recheck the existing entries that the scope and current
-category cover, and report a verdict for each: still holds, revise (basis
-changed), or remove/move per repository policy (defect no longer reproduces),
-always with evidence. When the repository has no registry, report the findings
-only. Standalone runs end with the report; run `$x-record` afterwards to
-persist it.
+`review-audit` → `review-record`
 
-## Select the scope
+Child skills own their protocols, safety checks, and repository rules;
+`$x-review` owns only the sequence. Never push, amend, or rewrite history, and
+leave versions and tags unchanged.
 
-Accept at most one scope argument. Reject options, invalid revisions and counts
-outside the available first-parent history. Record the starting HEAD and Git status.
+## Input
 
-When the requested scope cannot be honored exactly, stop before any review work.
-Do not substitute a different scope, clamp a count, widen to the whole history,
-or pick a nearby revision. Report the rejection with the evidence (`git rev-parse
---verify --end-of-options`, `git rev-list --first-parent --count HEAD`), the
-available valid scopes, and that no findings were produced. A completed review
-always covers the scope that was asked for, never a stand-in for it.
+At most one scope token, using the
+[scope table in `$x-review-audit`](../x-review-audit/SKILL.md#select-the-scope)
+(empty → latest commit; only `all` selects the whole repository). Reject
+invalid scopes per `$x-review-audit`; never guess.
 
-| Scope | Snapshot and comparison |
-|---|---|
-| Omitted or one revision | Compare the commit with its first parent, using the empty tree for a root commit. |
-| Positive integer N | Select the last N commits on the first-parent chain. Compare HEAD with the first parent of the oldest selected commit, or the empty tree if that commit is the root. |
-| A..B | Inspect the endpoint diff and use the range log for context. |
-| staged | Inspect the index diff. Read full files and verify callers and tests from the index snapshot. |
-| worktree | Inspect the diff against HEAD and the intended untracked files. |
-| all | Inventory tracked paths and inspect their current working-tree contents, accounting for pending deletions. |
+## Composed pipeline
 
-Resolve revisions as commits with `git rev-parse --verify --end-of-options`
-and a quoted commit expression. Use the repository's scope conventions for
-ambiguous numeric names. For a count, `git rev-list --first-parent --count HEAD`
-gives the available history. A count N is valid when 1 ≤ N ≤ that count. When N
-equals the count, compare against the empty tree only if the oldest selected
-commit is genuinely parentless; a truncated clone makes that revision a shallow
-boundary that still records a parent, so stop and report instead of widening the
-diff to every file. When N exceeds the count, the requested scope does not exist
-and the review stops per the rule above. For a historical selection, distinguish
-a still-present regression from one already repaired at HEAD.
+1. **Audit ([`$x-review-audit`](../x-review-audit/SKILL.md)):** Review the
+   whole scope read-only, vertically by category with security last, and
+   produce the structured findings report with registry verdicts.
+2. **Record ([`$x-review-record`](../x-review-record/SKILL.md)):** Once the
+   audit has completed the entire scope, persist its report as one
+   registry-only local commit. Make no commit when there is nothing to record
+   or no registry is designated.
 
-## Vertical review categories (security last)
+`$x-overhaul` does not use this composition: it audits first, fixes, and then
+records only what remains unresolved.
 
-Audit the selected snapshot **vertically, one fine-grained objective category
-at a time**, in strict order. Complete each category—including refuting
-candidates against guards, caller obligations, and tests, and logging the
-confirmed findings and registry verdicts in the running report and ledger—before
-advancing to the next category. **At most one
-category `C` may be active at any time:** never pre-scan future categories,
-never launch `run_workflow` scripts or parallel multi-category subagent
-matrices (`1..9` or `2..9`), and **never begin inspecting Security categories
-`7`–`9` until categories `1`–`6` have each completed and logged their
-findings and verdicts in the report**. Prefer direct in-session inspection of category
-`C` (delegating at most 1–2 bounded read-only file-slice helpers scoped
-exclusively to active category `C` when `all` genuinely requires it). If a
-narrow scope has no surface in a category, verify that briefly and advance
-without reordering. Always keep security-related categories (`7`–`9`) after all
-non-security categories (`1`–`6`), with more directly adversarial topics last:
+## Report
 
-1. **Documentation, Contracts & Metadata Alignment** — guides, API docs/rustdoc,
-   specs, examples, and skill/UI metadata vs actual code and contracts.
-2. **API Semantics, Core Domain Logic & Boundary Conditions** — public exports,
-   defaults, domain invariants, state transitions, edge/range bounds
-   (empty/single-entry, `[start, end)`, split/merge edges), and reachable
-   incomplete placeholders (`todo!`, `unimplemented!`, stubs).
-3. **Persistence, Format Compatibility & Crash Recovery** — multi-step durable
-   transitions, sync/publication order,
-   interrupted-write/torn-tail/staged-root recovery, reopen consistency, and
-   persisted/wire/schema compatibility.
-4. **Error Handling, Failure Propagation & Resource Lifecycle** — typed error
-   classification/chains, fail-stop latches, post-commit error rules,
-   partial-failure rollback/cleanup, bounded memory and queues/buffers,
-   FD/handle/temp-file/orphan cleanup, and teardown.
-5. **Concurrency, Synchronization & Ordering** — lock order, deadlock/convoy
-   avoidance, lock scope across I/O or heavy work, waiter/wakeup barriers,
-   resource/namespace exclusion, atomics, and snapshot isolation.
-6. **Performance, Test Fidelity & Build/CI Gates** — quantified hot/warm-path
-   regressions, regression test coverage/fidelity, parallel-test and scratch
-   isolation, lint suppressions (such as `#[allow(...)]`), feature flags, and
-   CI/build parity.
-7. **Security I — Memory & Aliasing Safety (`unsafe` Soundness)** — `unsafe`
-   blocks, raw pointers, arenas/slabs, FFI/syscalls, `Send`/`Sync`,
-   Stacked/Tree Borrows provenance, aliasing exclusion, and `// SAFETY:`
-   preconditions (or fast-verify `#![deny(unsafe_code)]`/`#![forbid(unsafe_code)]`
-   and language memory-safety guarantees when none exist in scope).
-8. **Security II — Data Storage, Decoding & Untrusted-Record Safety** —
-   malformed/truncated persisted or wire records, integer/length/offset
-   overflow and narrowing before allocation/slicing,
-   checksum/CRC/header/tag/codec validation, bounded decoding without
-   amplification, and cryptographic/Merkle proof soundness.
-9. **Security III — Isolation, Privilege & Adversarial Boundary Security (last)**
-   — path traversal, symlink/FIFO/device substitution, lock/permission
-   boundaries, secret/env hygiene, and (when present) command, argument, or
-   prompt injection and sandbox/transport isolation.
-
-## Review and report
-
-Within each category, read the owning contracts, implementations, callers, and
-tests in the selected snapshot and test every candidate against existing guards
-and caller obligations. For a full review, track coverage by category and
-tracked file and identify any gaps.
-
-Group confirmed findings by category and root cause, ordered by impact, using
-one fixed record per finding so `$x-fix` and `$x-record` read it identically:
-
-- `id`: the existing audit ID, or `new-<n>`;
-- `category`: `1`–`9` and `severity`: `CRITICAL` → `LOW`;
-- `location`: `file:line`;
-- `trigger`, `outcome` (observed or traced), and `evidence` that distinguishes
-  it from correct behavior;
-- `fix_direction`: the minimal repair;
-- `disposition`: `Open`, `Won't Fix` (with the affected target and reason), or
-  `Rejected` (with the refutation) per repository policy.
-
-Add the registry verdicts (above), the scope, category coverage, checks
-performed, and remaining limits, including when no confirmed findings remain.
+The audit report (scope, category coverage, findings, registry verdicts,
+checks, limits) followed by the record outcome (entries added, revised, or
+removed, and the commit hash and subject, or why none was created).
