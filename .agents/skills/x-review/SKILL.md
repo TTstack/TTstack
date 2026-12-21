@@ -1,6 +1,6 @@
 ---
 name: x-review
-description: Inspect a selected Git scope vertically by review objective category (security last), incrementally record verified defects in the findings registry after each category, and report evidence-backed results. Use only when the user explicitly invokes $x-review.
+description: Inspect a selected Git scope vertically by review objective category (security last) and report evidence-backed findings in a fixed structured format, strictly read-only (persist them with $x-record). Use only when the user explicitly invokes $x-review.
 ---
 
 # Review a change
@@ -11,38 +11,21 @@ Use the skill-specific rules for repository details such as checks or release
 criteria. Apply them within the selected scope and the user's authorization.
 Continue with the available rules when either file is absent.
 
-Keep the checkout, index, refs and every tracked file other than the findings
-registry read-only. If verification needs to generate files, use a disposable
-snapshot.
+**Strictly read-only.** Keep the checkout, index, refs and every tracked file
+(including the findings registry) unchanged, and never stage or commit. If
+verification needs to generate files, use a disposable snapshot. Persisting
+findings is the job of `$x-record`; this skill only produces the report that
+`$x-fix` and `$x-record` consume.
 
-## Record the findings incrementally
+## Read the registry, never write it
 
-The findings registry (`docs/audit.md` unless the project instructions name
-another) is the deliverable, not a note appended to one. Update it
-**incrementally upon completing each vertical category** rather than deferring
-all writes until the end of the run:
-
-1. Open the registry and use the entry format it already uses.
-2. Append every confirmed finding for the completed category to `Open`,
-   deduplicated by root cause and maintaining `CRITICAL -> LOW` severity order
-   (or `Won't Fix` when repository policy specifies that disposition, such as
-   unsupported architectures).
-3. Recheck the existing registry entries that the scope and current category
-   cover. Keep a disposition that still holds, revise one whose basis changed,
-   and move or remove an entry per repository policy when its defect no longer
-   reproduces.
-4. Preserve unrelated entries and the file's structure.
-
-Say in the response which entries you added, revised or removed (grouped by
-category). When the repository has no registry, keep the findings in the
-response and do not create one. Editing `docs/audit.md` is the only change a
-standalone review makes; never stage or commit it.
-
-When composed inside `$x-overhaul`, keep the checkout (including
-`docs/audit.md`) read-only while walking all categories strictly in order
-(security last), and hand the confirmed findings and rechecked registry entries
-directly to `$x-fix`, so unfixed `Open` edits are never left behind before
-fixes commit.
+Read the findings registry (`docs/audit.md` unless the project instructions
+name another) to recheck the existing entries that the scope and current
+category cover, and report a verdict for each: still holds, revise (basis
+changed), or remove/move per repository policy (defect no longer reproduces),
+always with evidence. When the repository has no registry, report the findings
+only. Standalone runs end with the report; run `$x-record` afterwards to
+persist it.
 
 ## Select the scope
 
@@ -80,13 +63,14 @@ a still-present regression from one already repaired at HEAD.
 
 Audit the selected snapshot **vertically, one fine-grained objective category
 at a time**, in strict order. Complete each category—including refuting
-candidates against guards, caller obligations, and tests, and updating
-`docs/audit.md` on disk—before advancing to the next category. **At most one
+candidates against guards, caller obligations, and tests, and logging the
+confirmed findings and registry verdicts in the running report and ledger—before
+advancing to the next category. **At most one
 category `C` may be active at any time:** never pre-scan future categories,
 never launch `run_workflow` scripts or parallel multi-category subagent
 matrices (`1..9` or `2..9`), and **never begin inspecting Security categories
-`7`–`9` until categories `1`–`6` have each completed and persisted their
-updates to `docs/audit.md`**. Prefer direct in-session inspection of category
+`7`–`9` until categories `1`–`6` have each completed and logged their
+findings and verdicts in the report**. Prefer direct in-session inspection of category
 `C` (delegating at most 1–2 bounded read-only file-slice helpers scoped
 exclusively to active category `C` when `all` genuinely requires it). If a
 narrow scope has no surface in a category, verify that briefly and advance
@@ -136,9 +120,17 @@ tests in the selected snapshot and test every candidate against existing guards
 and caller obligations. For a full review, track coverage by category and
 tracked file and identify any gaps.
 
-Group confirmed findings by category and root cause, ordered by impact. Give
-the location, the trigger, the observed or traced outcome, and the evidence
-that distinguishes it from correct behavior. Reference existing audit IDs when
-applicable. Report the scope, category coverage, `docs/audit.md` changes,
-checks performed, and remaining limits, including when no confirmed findings
-remain.
+Group confirmed findings by category and root cause, ordered by impact, using
+one fixed record per finding so `$x-fix` and `$x-record` read it identically:
+
+- `id`: the existing audit ID, or `new-<n>`;
+- `category`: `1`–`9` and `severity`: `CRITICAL` → `LOW`;
+- `location`: `file:line`;
+- `trigger`, `outcome` (observed or traced), and `evidence` that distinguishes
+  it from correct behavior;
+- `fix_direction`: the minimal repair;
+- `disposition`: `Open`, `Won't Fix` (with the affected target and reason), or
+  `Rejected` (with the refutation) per repository policy.
+
+Add the registry verdicts (above), the scope, category coverage, checks
+performed, and remaining limits, including when no confirmed findings remain.

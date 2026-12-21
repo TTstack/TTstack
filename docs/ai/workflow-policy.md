@@ -31,7 +31,7 @@ Dirty tree OK; clear ownership required.
 
 - No `stash` / `clean` / `checkout --` / `restore` / destructive `reset` to fake a clean tree.
 - Never touch unrelated baseline (revert, overwrite, stage, commit).
-- Standalone reviews record findings in `docs/audit.md` without committing them.
+- Reviews are strictly read-only; `$x-record` persists findings in `docs/audit.md` as one registry-only local commit.
   Preserve unrelated registry edits when updating dispositions.
 - Live systems: never reset host networking, stop another guest or service, or undo
   work owned by another session. Track and clean up only task-created resources.
