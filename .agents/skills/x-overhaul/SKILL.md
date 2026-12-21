@@ -1,6 +1,6 @@
 ---
 name: x-overhaul
-description: Compose $x-tidy-docs -> $x-review -> $x-fix -> $x-bump-version over one scope under a single ledger. Use only when the user explicitly invokes $x-overhaul; empty scope selects the latest commit and all selects the whole repository.
+description: Compose $x-tidy -> $x-review -> $x-fix -> $x-bump-version over one scope under a single ledger. Use only when the user explicitly invokes $x-overhaul; empty scope selects the latest commit and all selects the whole repository.
 ---
 
 # Scoped overhaul
@@ -17,7 +17,7 @@ file. Read the invocation arguments from the user prompt.
 `$x-overhaul` is syntactic sugar composing four child skills **strictly in
 order** under one baseline and ledger:
 
-`tidy-docs` → `review` → `fix` → `bump-version`
+`tidy` → `review` → `fix` → `bump-version`
 
 Child skills own their operational protocols, atomic commits, safety checks,
 and repository rules; `$x-overhaul` owns only the phase sequence, the shared
@@ -48,10 +48,10 @@ invalid scopes per `$x-review`; never guess.
 Execute the four stages **strictly in order** without reordering or
 interleaving:
 
-1. **Tidy ([`$x-tidy-docs`](../x-tidy-docs/SKILL.md)):** Reconcile in-scope
-   documentation, examples, API docs, and skill metadata against their sources,
-   committing each validated topic locally. Route code-vs-contract
-   contradictions to Phase 2.
+1. **Tidy ([`$x-tidy`](../x-tidy/SKILL.md)):** Conservatively reconcile
+   in-scope verified docs and provably safe code duplicates (skipping anything
+   uncertain; committing each validated unit locally). Route discrepancies and
+   drifted copies to Phase 2.
 2. **Review ([`$x-review`](../x-review/SKILL.md)):** Run in composed read-only
    mode over the frozen scope, walking the
    [vertical review categories](../x-review/SKILL.md#vertical-review-categories-security-last)

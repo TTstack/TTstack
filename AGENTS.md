@@ -45,12 +45,11 @@ invocation. Arguments are plain prompt text.
 
 | Skill | Input | Result |
 |---|---|---|
-| [`$x-tidy-docs`](.agents/skills/x-tidy-docs/SKILL.md) | All documentation by default, or selected paths. | Reconciles guides, examples, and skill metadata with their sources, committing each validated topic locally (versions unchanged). |
+| [`$x-tidy`](.agents/skills/x-tidy/SKILL.md) | Optional `docs`/`code` mode, paths, or target. | Conservatively reconciles verified docs and provably safe code duplicates per validated local commit (versions unchanged). |
 | [`$x-review`](.agents/skills/x-review/SKILL.md) | Latest commit by default, or `N`, a revision, `<a>..<b>`, `staged`, `worktree`, `all`. | Reviews vertically by category (security last), updates [`docs/audit.md`](docs/audit.md) incrementally without committing, and reports results. |
 | [`$x-fix`](.agents/skills/x-fix/SKILL.md) | Open audit entries, review findings, or owned uncommitted units. | Fixes and atomically commits each validated root cause or unit vertically by category. |
 | [`$x-bump-version`](.agents/skills/x-bump-version/SKILL.md) | Optional scope (`all`, `<rev>`, `<a>..<b>`) or explicit target. | Checks version-bump eligibility and creates at most one local bump commit (and optional tag). |
-| [`$x-overhaul`](.agents/skills/x-overhaul/SKILL.md) | Same scopes as `$x-review`. | Composes `$x-tidy-docs` → `$x-review` → `$x-fix` → `$x-bump-version` over one scope under a single ledger. |
-| [`$x-tidy-code`](.agents/skills/x-tidy-code/SKILL.md) | A path, crate/module, or nothing for the whole workspace. | Merges duplicated code into its owner cluster by cluster in validated local commits (versions unchanged). |
+| [`$x-overhaul`](.agents/skills/x-overhaul/SKILL.md) | Same scopes as `$x-review`. | Composes `$x-tidy` → `$x-review` → `$x-fix` → `$x-bump-version` over one scope under a single ledger. |
 
 These skills are user-invoked only. Commits are local; push, PR, tag, and
 history rewrites require the user's explicit request.

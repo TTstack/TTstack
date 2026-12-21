@@ -1,0 +1,6 @@
+interface:
+  display_name: "TTstack Tidy"
+  short_description: "Conservatively tidy verified docs and safe code duplicates per commit"
+  default_prompt: "Use $x-tidy to conservatively reconcile verified docs and provably safe code duplicates, committing each validated unit locally in this repository."
+policy:
+  allow_implicit_invocation: false

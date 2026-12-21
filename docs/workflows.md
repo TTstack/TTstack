@@ -18,12 +18,11 @@ The `x-` workflows retain their explicit-only policy through
 
 | Skill | Purpose |
 | --- | --- |
-| [$x-tidy-docs](../.agents/skills/x-tidy-docs/SKILL.md) | Reconcile documentation, examples, and skill metadata with their sources, committing each validated topic locally (versions unchanged) |
+| [$x-tidy](../.agents/skills/x-tidy/SKILL.md) | Conservatively reconcile verified docs and provably safe code duplicates per validated local commit (versions unchanged) |
 | [$x-review](../.agents/skills/x-review/SKILL.md) | Review vertically by category (security last), update [docs/audit.md](audit.md) incrementally without committing, and report results |
 | [$x-fix](../.agents/skills/x-fix/SKILL.md) | Resolve confirmed findings and atomically commit each validated root cause or owned unit |
 | [$x-bump-version](../.agents/skills/x-bump-version/SKILL.md) | Check version-bump eligibility and create at most one local bump commit |
-| [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Compose `$x-tidy-docs` → `$x-review` → `$x-fix` → `$x-bump-version` over one scope under a single ledger |
-| [$x-tidy-code](../.agents/skills/x-tidy-code/SKILL.md) | Merge duplicated code into its owner cluster by cluster in validated local commits (versions unchanged) |
+| [$x-overhaul](../.agents/skills/x-overhaul/SKILL.md) | Compose `$x-tidy` → `$x-review` → `$x-fix` → `$x-bump-version` over one scope under a single ledger |
 
 Every workflow is explicit-only and requires the user to select it.
 
@@ -43,7 +42,7 @@ $x-review all
 $x-overhaul
 $x-overhaul 1
 $x-fix .agents/skills docs/workflows.md
-$x-tidy-docs docs/workflows.md
+$x-tidy docs/workflows.md
 ```
 
 If a newly added skill does not appear, restart Codex. No user-level skill
