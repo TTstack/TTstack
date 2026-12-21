@@ -1,6 +1,6 @@
 ---
 name: x-review
-description: Compose $x-review-audit -> $x-review-record over one scope. Audit a Git scope read-only by category (security last), then persist the findings into the registry as one registry-only local commit. Use only when the user explicitly invokes $x-review; empty scope reviews the uncommitted changes (`git diff HEAD`), `N` reviews `git diff HEAD~N`, and `all` selects the whole repository.
+description: Compose $x-review-audit -> $x-review-record over one scope. Audit a Git scope read-only by category (security last), then persist the findings into the registry as one registry-only local commit. Use only when the user explicitly invokes $x-review; empty scope reviews the uncommitted changes (`git diff HEAD`), `N` reviews `git diff HEAD~N`, a commit sha reviews `git diff <sha>`, and `all` selects the whole repository.
 ---
 
 # Review (audit, then record)
@@ -27,8 +27,8 @@ leave versions and tags unchanged.
 
 At most one optional argument, using the
 [scope table in `$x-review-audit`](../x-review-audit/SKILL.md#select-the-scope)
-(empty → uncommitted changes, `git diff HEAD`; `N` → `git diff HEAD~N`; `all`
-→ the whole repository). Reject invalid scopes per `$x-review-audit`; never
+(empty → uncommitted changes, `git diff HEAD`; `N` → `git diff HEAD~N`; a commit
+sha → `git diff <sha>`; `all` → the whole repository). Reject invalid scopes per `$x-review-audit`; never
 guess.
 
 ## Composed pipeline

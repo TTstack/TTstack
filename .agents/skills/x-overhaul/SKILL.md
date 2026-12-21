@@ -1,6 +1,6 @@
 ---
 name: x-overhaul
-description: Compose $x-tidy -> $x-review-audit -> $x-fix -> $x-review-record -> $x-bump-version over one scope under a single ledger. Use only when the user explicitly invokes $x-overhaul; empty scope covers the uncommitted changes (`git diff HEAD`), `N` covers `git diff HEAD~N`, and `all` selects the whole repository.
+description: Compose $x-tidy -> $x-review-audit -> $x-fix -> $x-review-record -> $x-bump-version over one scope under a single ledger. Use only when the user explicitly invokes $x-overhaul; empty scope covers the uncommitted changes (`git diff HEAD`), `N` covers `git diff HEAD~N`, a commit sha covers `git diff <sha>`, and `all` selects the whole repository.
 ---
 
 # Scoped overhaul
@@ -29,8 +29,8 @@ rewriting history requires the user's explicit request.
 
 At most one optional argument, using the
 [scope table in `$x-review-audit`](../x-review-audit/SKILL.md#select-the-scope)
-(empty → uncommitted changes, `git diff HEAD`; `N` → `git diff HEAD~N`; `all`
-→ the whole repository). Reject invalid scopes per `$x-review-audit`; never
+(empty → uncommitted changes, `git diff HEAD`; `N` → `git diff HEAD~N`; a commit
+sha → `git diff <sha>`; `all` → the whole repository). Reject invalid scopes per `$x-review-audit`; never
 guess.
 
 ## Preflight and ledger

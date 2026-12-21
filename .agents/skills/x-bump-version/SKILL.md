@@ -22,7 +22,8 @@ open a PR, publish, amend, or rewrite history unless explicitly requested.
 
 ## Input
 
-Optional scope (`all`, or a positive integer `N` as in `$x-review-audit`) or
+Optional scope (`all`, a positive integer `N`, or a commit sha, as in
+`$x-review-audit`) or
 explicit release target from the user prompt. Empty → follow the repository's
 default eligibility check since the latest version commit. Reject unknown
 options and unresolvable targets; never guess.

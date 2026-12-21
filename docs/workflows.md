@@ -31,8 +31,8 @@ Every workflow is explicit-only and requires the user to select it.
 `x-review` without a scope reviews the uncommitted changes (`git diff HEAD`).
 `x-overhaul` without a scope does the same and continues through repairs,
 validation, and local commits. `N` selects `git diff HEAD~N` (the last N commits
-plus uncommitted changes) and `all` selects the whole repository; no other scope
-is accepted. Unrelated baseline work stays untouched.
+plus uncommitted changes), a commit sha selects `git diff <sha>`, and `all`
+selects the whole repository; no other scope is accepted. Unrelated baseline work stays untouched.
 Push requires task or session authorization. Neither workflow deploys or changes
 versions automatically.
 

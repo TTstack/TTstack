@@ -29,9 +29,9 @@ persist it.
 
 ## Select the scope
 
-Accept at most one optional argument: a non-negative integer `N` (default `0`)
-or `all`. Reject options, revision names, ranges, and counts outside the
-available first-parent history. Record the starting HEAD and Git status.
+Accept at most one optional argument: a non-negative integer `N` (default `0`),
+a commit sha, or `all`. Reject options, branch or tag names, ranges, and counts
+or shas outside the available history. Record the starting HEAD and Git status.
 
 When the requested scope cannot be honored exactly, stop before any review work.
 Do not substitute a different scope, clamp a count, widen to the whole history,
@@ -44,6 +44,7 @@ always covers the scope that was asked for, never a stand-in for it.
 |---|---|
 | omitted (`N = 0`) | `git diff HEAD`: every uncommitted tracked change (staged and unstaged) plus the intended untracked files from `git ls-files --others --exclude-standard`, against `HEAD`. |
 | positive integer `N` | `git diff HEAD~N`: the last `N` first-parent commits together with any uncommitted changes and intended untracked files, reviewed as one change. |
+| commit sha | `git diff <sha>`: everything after that commit (the commit itself excluded) together with any uncommitted changes and intended untracked files. |
 | `all` | Inventory tracked paths and inspect their current working-tree contents, accounting for pending deletions. |
 
 Resolve `HEAD~N` as a commit with `git rev-parse --verify --end-of-options`
@@ -57,6 +58,13 @@ not exist and the review stops per the rule above. When the default selection
 has no changes at all, report that nothing is selected and stop; never fall
 back to the latest commit. For `N > 0`, distinguish a still-present regression
 from one already repaired in the working tree.
+
+A sha is a hex token of 4–40 characters that
+`git rev-parse --verify --end-of-options "<sha>^{commit}"` resolves to a
+commit whose full id starts with the token (so branch and tag names are
+rejected) and that is an ancestor of `HEAD` (`git merge-base --is-ancestor`).
+An all-digit token shorter than 7 characters is a count; with 7 or more it is a
+sha. To include the commit itself, pass its parent sha or the matching `N`.
 
 ## Vertical review categories (security last)
 
