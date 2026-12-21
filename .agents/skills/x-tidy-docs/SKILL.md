@@ -20,7 +20,8 @@ coherent owning topic vertically and create one atomic local commit per
 validated topic immediately**—never accumulate edits across unrelated topics in
 the working tree to split at the end. Leave versions and tags unchanged; never
 push, amend, or rewrite history unless explicitly requested (a composing
-`$x-overhaul` tracks these commits under its ledger and owns finalization).
+`$x-overhaul` tracks these commits under its ledger; `$x-commit` owns any
+eligible version/tag finalization).
 
 ## Input
 

@@ -15,8 +15,9 @@ Resolve all paths from the Git top level; Markdown links are relative to this
 file. Read the invocation arguments from the user prompt.
 
 Validate and commit the selected changes locally **one coherent root-cause unit
-at a time** as each unit passes checks. Leave versions and tags unchanged;
-`$x-overhaul` owns any eligible finalization.
+at a time** as each unit passes checks. `$x-commit` owns any repository
+version/tag finalization step (executed once at standalone finalization, or
+deferred until after the final gate when composed inside `$x-overhaul`).
 
 Registry path: `docs/audit.md` unless the project instructions name another.
 
@@ -64,12 +65,15 @@ validated clean units until the end:
    if other changes are already staged. When overlap cannot be separated
    safely, leave it untouched, report it, and continue with independent units.
 6. **Finalize.** After the last unit commits, review the aggregate
-   `starting_HEAD..HEAD` diff once and reuse unchanged-state results. Leave
-   versions and tags unchanged; a composing `$x-overhaul` owns finalization for
-   its invocation.
+   `starting_HEAD..HEAD` diff once and reuse unchanged-state results. When
+   running standalone, complete any owed version/tag step defined by repository
+   rules once after required checks pass (otherwise leave versions and tags
+   unchanged). When composed inside `$x-overhaul`, leave versions and tags
+   unchanged during intermediate calls and execute this step once after
+   `$x-overhaul`'s final gate.
 
 ## Report
 
 Scope, units held for repair, validation run, compatibility impact, commit
-hashes and subjects in order, confirmation that versions and tags were left
-unchanged, and the baseline left untouched.
+hashes and subjects in order, version/tag outcome (or confirmation that
+versions and tags were left unchanged), and the baseline left untouched.

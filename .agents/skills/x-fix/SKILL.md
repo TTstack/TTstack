@@ -18,7 +18,7 @@ Work selected findings vertically by review category (non-security categories
 first, security-related categories last in ascending adversarial order),
 rechecking, repairing, validating, and committing **strictly one root cause at
 a time** so edits never pile up in the working tree. Leave versions and tags
-unchanged; `$x-overhaul` owns any eligible finalization.
+unchanged; `$x-commit` owns any eligible version/tag finalization.
 
 Registry path: `docs/audit.md` unless the project instructions name another.
 
@@ -89,8 +89,8 @@ later:
    the final cross-category review and gate once after category `9`.)
 7. **Final gate.** When running standalone, run the repository checks for the
    affected surface once on the final state. Reuse checks that already passed
-   on identical state. Leave versions and tags unchanged; a composing
-   `$x-overhaul` owns finalization. If a gate is blocked, keep the validated
+   on identical state. Leave versions and tags unchanged; `$x-commit` owns any
+   eligible version/tag finalization. If a gate is blocked, keep the validated
    commits and report the remaining work.
 
 ## Report

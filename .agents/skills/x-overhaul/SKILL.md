@@ -1,6 +1,6 @@
 ---
 name: x-overhaul
-description: Compose $x-commit, $x-tidy-docs, $x-review, and $x-fix vertically by category (security last) over one scope under a single ledger, plus final gate and owed release step. Use only when the user explicitly invokes $x-overhaul; empty scope selects the latest commit and all selects the whole repository.
+description: Compose $x-commit, $x-tidy-docs, $x-review, and $x-fix vertically by category (security last) over one scope under a single ledger, plus final gate. Use only when the user explicitly invokes $x-overhaul; empty scope selects the latest commit and all selects the whole repository.
 ---
 
 # Scoped overhaul
@@ -20,9 +20,9 @@ file. Read the invocation arguments from the user prompt.
 [`$x-review`](../x-review/SKILL.md), and
 [`$x-fix`](../x-fix/SKILL.md) under one baseline and ledger. Child skills own
 their operational protocols, safety checks, and repository rules; `$x-overhaul`
-owns only sequencing, the shared ledger, the final cross-category gate, and the
-repository's owed version/tag step. Never accumulate multi-issue or
-multi-category edits in the working tree.
+owns only sequencing, the shared ledger, and the final cross-category gate
+(delegating any owed version/tag finalization to `$x-commit`). Never
+accumulate multi-issue or multi-category edits in the working tree.
 
 Local commits only. Creating a branch, pushing, opening a PR, publishing,
 deploying, amending, or rewriting history requires the user's explicit request.
@@ -47,11 +47,12 @@ invalid scopes per `$x-review`; never guess.
 ## Composed pipeline
 
 1. **Settle owned `staged`/`worktree` units (`$x-commit`):** When the scope is
-   `staged` or `worktree`, invoke [`$x-commit`](../x-commit/SKILL.md) on the
-   frozen paths/hunks (routing fixable blockers through
-   [`$x-fix`](../x-fix/SKILL.md) and leaving only unapproved breaks or
-   inseparable baseline overlaps `Open`). The category loop below then covers
-   `starting_HEAD..HEAD` plus any still-held owned paths.
+   `staged` or `worktree`, invoke [`$x-commit`](../x-commit/SKILL.md) in
+   composed mode on the frozen paths/hunks (deferring any version/tag step to
+   Step 3, routing fixable blockers through [`$x-fix`](../x-fix/SKILL.md), and
+   leaving only unapproved breaks or inseparable baseline overlaps `Open`). The
+   category loop below then covers `starting_HEAD..HEAD` plus any still-held
+   owned paths.
 2. **Walk categories `1..9` strictly in order (security last):** Follow the
    [vertical review categories and single-category rule in `$x-review`](../x-review/SKILL.md#vertical-review-categories-security-last).
    Skip empty categories briefly in the ledger without reordering, keep edits
@@ -72,10 +73,10 @@ invalid scopes per `$x-review`; never guess.
    `starting_HEAD..HEAD` across commits and callers with `$x-review`. Run the
    repository's formatting, lint, build, and test gates once on the stable
    state (`all` runs the full gate even with no fixes; reuse identical-state
-   passes). Then complete the owed version/tag step exactly as repository
-   policy requires—once, and only when the gate passed and no in-scope `Open`
-   entry or coverage gap remains. Never make an empty commit; if blocked, keep
-   validated commits and report the owed step.
+   passes). Then invoke [`$x-commit`](../x-commit/SKILL.md)'s version/tag
+   finalization step once when the gate passed and no in-scope `Open` entry or
+   coverage gap remains. Never make an empty commit; if blocked, keep validated
+   commits and report the owed step.
 
 ## Report
 
