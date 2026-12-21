@@ -29,8 +29,9 @@ persist it.
 
 ## Select the scope
 
-Accept at most one scope argument. Reject options, invalid revisions and counts
-outside the available first-parent history. Record the starting HEAD and Git status.
+Accept at most one optional argument: a non-negative integer `N` (default `0`)
+or `all`. Reject options, revision names, ranges, and counts outside the
+available first-parent history. Record the starting HEAD and Git status.
 
 When the requested scope cannot be honored exactly, stop before any review work.
 Do not substitute a different scope, clamp a count, widen to the whole history,
@@ -39,25 +40,23 @@ or pick a nearby revision. Report the rejection with the evidence (`git rev-pars
 available valid scopes, and that no findings were produced. A completed review
 always covers the scope that was asked for, never a stand-in for it.
 
-| Scope | Snapshot and comparison |
+| Argument | Reviewed content |
 |---|---|
-| Omitted or one revision | Compare the commit with its first parent, using the empty tree for a root commit. |
-| Positive integer N | Select the last N commits on the first-parent chain. Compare HEAD with the first parent of the oldest selected commit, or the empty tree if that commit is the root. |
-| A..B | Inspect the endpoint diff and use the range log for context. |
-| staged | Inspect the index diff. Read full files and verify callers and tests from the index snapshot. |
-| worktree | Inspect the diff against HEAD and the intended untracked files. |
-| all | Inventory tracked paths and inspect their current working-tree contents, accounting for pending deletions. |
+| omitted (`N = 0`) | `git diff HEAD`: every uncommitted tracked change (staged and unstaged) plus the intended untracked files from `git ls-files --others --exclude-standard`, against `HEAD`. |
+| positive integer `N` | `git diff HEAD~N`: the last `N` first-parent commits together with any uncommitted changes and intended untracked files, reviewed as one change. |
+| `all` | Inventory tracked paths and inspect their current working-tree contents, accounting for pending deletions. |
 
-Resolve revisions as commits with `git rev-parse --verify --end-of-options`
-and a quoted commit expression. Use the repository's scope conventions for
-ambiguous numeric names. For a count, `git rev-list --first-parent --count HEAD`
-gives the available history. A count N is valid when 1 ≤ N ≤ that count. When N
-equals the count, compare against the empty tree only if the oldest selected
-commit is genuinely parentless; a truncated clone makes that revision a shallow
-boundary that still records a parent, so stop and report instead of widening the
-diff to every file. When N exceeds the count, the requested scope does not exist
-and the review stops per the rule above. For a historical selection, distinguish
-a still-present regression from one already repaired at HEAD.
+Resolve `HEAD~N` as a commit with `git rev-parse --verify --end-of-options`
+and a quoted commit expression. `git rev-list --first-parent --count HEAD`
+gives the available history `C`; `N` is valid when `0 ≤ N ≤ C`. When `N`
+equals `C`, `HEAD~N` does not exist: compare against the empty tree only if the
+oldest commit is genuinely parentless. A truncated clone makes that commit a
+shallow boundary that still records a parent, so stop and report instead of
+widening the diff to every file. When `N` exceeds `C`, the requested scope does
+not exist and the review stops per the rule above. When the default selection
+has no changes at all, report that nothing is selected and stop; never fall
+back to the latest commit. For `N > 0`, distinguish a still-present regression
+from one already repaired in the working tree.
 
 ## Vertical review categories (security last)
 

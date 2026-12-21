@@ -46,11 +46,11 @@ invocation. Arguments are plain prompt text.
 | Skill | Input | Result |
 |---|---|---|
 | [`$x-tidy`](.agents/skills/x-tidy/SKILL.md) | Optional `docs`/`code` mode, paths, or target. | Conservatively reconciles verified docs and provably safe code duplicates per validated local commit (versions unchanged). |
-| [`$x-review`](.agents/skills/x-review/SKILL.md) | Latest commit by default, or `N`, a revision, `<a>..<b>`, `staged`, `worktree`, `all`. | Composes `$x-review-audit` → `$x-review-record`: audits, then persists the findings in one registry-only local commit. |
+| [`$x-review`](.agents/skills/x-review/SKILL.md) | Uncommitted changes by default (`git diff HEAD`), `N` (`git diff HEAD~N`), or `all`. | Composes `$x-review-audit` → `$x-review-record`: audits, then persists the findings in one registry-only local commit. |
 | [`$x-review-audit`](.agents/skills/x-review-audit/SKILL.md) | Same scopes as `$x-review`. | Reviews vertically by category (security last) and reports structured findings; strictly read-only. |
 | [`$x-review-record`](.agents/skills/x-review-record/SKILL.md) | The `$x-review-audit` findings report (optionally narrowed by ID or path). | Persists findings and dispositions into [`docs/audit.md`](docs/audit.md) as one registry-only local commit. |
 | [`$x-fix`](.agents/skills/x-fix/SKILL.md) | Open audit entries, review findings, or owned uncommitted units. | Fixes and atomically commits each validated root cause or unit vertically by category. |
-| [`$x-bump-version`](.agents/skills/x-bump-version/SKILL.md) | Optional scope (`all`, `<rev>`, `<a>..<b>`) or explicit target. | Checks version-bump eligibility and creates at most one local bump commit (and optional tag). |
+| [`$x-bump-version`](.agents/skills/x-bump-version/SKILL.md) | Optional scope (`all` or `N`) or explicit target. | Checks version-bump eligibility and creates at most one local bump commit (and optional tag). |
 | [`$x-overhaul`](.agents/skills/x-overhaul/SKILL.md) | Same scopes as `$x-review`. | Composes `$x-tidy` → `$x-review-audit` → `$x-fix` → `$x-review-record` → `$x-bump-version` over one scope under a single ledger. |
 
 These skills are user-invoked only. Commits are local; push, PR, tag, and

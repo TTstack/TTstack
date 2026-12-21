@@ -22,10 +22,10 @@ open a PR, publish, amend, or rewrite history unless explicitly requested.
 
 ## Input
 
-Optional scope token (`all`, `<rev>`, `<a>..<b>`) or explicit release target
-from the user prompt. Empty → follow the repository's default eligibility check
-since the latest version commit. Reject unknown options and unresolvable
-revisions; never guess.
+Optional scope (`all`, or a positive integer `N` as in `$x-review-audit`) or
+explicit release target from the user prompt. Empty → follow the repository's
+default eligibility check since the latest version commit. Reject unknown
+options and unresolvable targets; never guess.
 
 ## Preflight
 

@@ -28,18 +28,18 @@ The `x-` workflows retain their explicit-only policy through
 
 Every workflow is explicit-only and requires the user to select it.
 
-`x-review` without a scope reviews the latest commit. `x-overhaul` without a scope
-reviews the latest commit and continues through repairs, validation, and local
-commits; `all` selects the whole repository. Both accept `all`, `N`, `staged`,
-`worktree`, a revision, or a range. In an overhaul, `staged` or `worktree` also
-selects the intended changes to commit; unrelated baseline work stays untouched.
+`x-review` without a scope reviews the uncommitted changes (`git diff HEAD`).
+`x-overhaul` without a scope does the same and continues through repairs,
+validation, and local commits. `N` selects `git diff HEAD~N` (the last N commits
+plus uncommitted changes) and `all` selects the whole repository; no other scope
+is accepted. Unrelated baseline work stays untouched.
 Push requires task or session authorization. Neither workflow deploys or changes
 versions automatically.
 
 For example:
 
 ```text
-$x-review staged
+$x-review
 $x-review all
 $x-overhaul
 $x-overhaul 1

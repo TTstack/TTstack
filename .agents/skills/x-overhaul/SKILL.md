@@ -1,6 +1,6 @@
 ---
 name: x-overhaul
-description: Compose $x-tidy -> $x-review-audit -> $x-fix -> $x-review-record -> $x-bump-version over one scope under a single ledger. Use only when the user explicitly invokes $x-overhaul; empty scope selects the latest commit and all selects the whole repository.
+description: Compose $x-tidy -> $x-review-audit -> $x-fix -> $x-review-record -> $x-bump-version over one scope under a single ledger. Use only when the user explicitly invokes $x-overhaul; empty scope covers the uncommitted changes (`git diff HEAD`), `N` covers `git diff HEAD~N`, and `all` selects the whole repository.
 ---
 
 # Scoped overhaul
@@ -27,10 +27,11 @@ rewriting history requires the user's explicit request.
 
 ## Input
 
-At most one scope token, using the
+At most one optional argument, using the
 [scope table in `$x-review-audit`](../x-review-audit/SKILL.md#select-the-scope)
-(empty → latest commit; only `all` selects the whole repository). Reject
-invalid scopes per `$x-review-audit`; never guess.
+(empty → uncommitted changes, `git diff HEAD`; `N` → `git diff HEAD~N`; `all`
+→ the whole repository). Reject invalid scopes per `$x-review-audit`; never
+guess.
 
 ## Preflight and ledger
 
@@ -61,7 +62,7 @@ interleaving:
 3. **Fix ([`$x-fix`](../x-fix/SKILL.md)):** Resolve the handed-off findings and
    intersecting registry entries in vertical category order (security last),
    **atomically committing** each validated root cause (and any owned
-   `staged`/`worktree` unit that passed review and repair) one by one as work
+   uncommitted unit that passed review and repair) one by one as work
    progresses. Record outcomes and blockers in the ledger.
 4. **Review record ([`$x-review-record`](../x-review-record/SKILL.md)):** Persist only what is still
    unresolved after Phase 3—blocked findings, items awaiting a user decision,
