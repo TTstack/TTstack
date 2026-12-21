@@ -176,10 +176,11 @@ running/busy VMs, backlog, resource, or ownership conflicts return 409. Missing
 VM/source returns 404. Storage or transport errors may return 500/502/503 with an
 unknown outcome. Inspect the pending request and latest result before retrying.
 An error status alone does not establish cancellation. The agent's internal
-operation-specific `X-TT-Backup-Settled` acknowledgement and its sequence floor
-let the controller resolve forwarding intent only after an equally new inventory
-accounts for any remaining artifacts. A settled writer alone does not imply that
-all candidate/retired space has been released.
+operation-specific `x-tt-backup-settled` acknowledgement and its sequence floor
+header (`x-tt-backup-settled-sequence`) let the controller resolve forwarding
+intent only after an equally new inventory accounts for any remaining artifacts.
+A settled writer alone does not imply that all candidate/retired space has been
+released.
 
 Accepted work survives client disconnection. The agent persists exclusion and
 reservations before storage mutation, releases its host runtime mutex for slow
