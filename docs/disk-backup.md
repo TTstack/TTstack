@@ -195,7 +195,8 @@ seconds. These are waiting/execution limits, not proof that storage made no chan
 After an interrupted restore, the VM remains fenced until exact retry/recovery
 settles the operation. Cleanup is outside successful refresh publication and uses
 separate bounded attempts. Host power-loss durability depends on storage honoring
-flushes; the writer databases use WAL/FULL.
+flushes; the state stores use mqlite with durable commits (see
+[persistent-state schema gate](deployment.md#persistent-state-schema-gate)).
 
 ## SSH observations after restore
 

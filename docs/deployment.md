@@ -215,11 +215,11 @@ tested combinations.
 
 ## Upgrade compatibility
 
-Choose the state path before replacing services: a compatible current inventory
-can reopen normally; retained native v5 agent inventory needs the explicit offline
-converter; unsupported older formats require a separately reviewed conversion or
-explicit workload replacement. The [schema gate](#persistent-state-schema-gate)
-below describes those alternatives.
+Choose the state path before replacing services: a compatible current mqlite
+inventory can reopen normally; legacy single-file SQLite state and other
+unsupported formats require draining and recreating workloads on an empty state
+directory. The [schema gate](#persistent-state-schema-gate) below describes
+those requirements.
 
 Scoped [capability reports](capabilities.md) are additive host metadata and do not
 change database schemas. New controllers accept the documented legacy gates
@@ -259,14 +259,13 @@ accepts only its native schema; it does not migrate older inventory.
 
 State written by SQLite-based releases (`agent.db` / `ctl.db` as single files) is not
 readable: the service refuses to start and leaves the file untouched. There is no
-converter. Drain and delete workloads with the previous release, remove the host
-registration, then start the new release on an empty state directory. New state is
-not readable by an older binary; executable-only rollback is insufficient.
+converter, and new state is not readable by an older binary; executable-only
+rollback is insufficient.
 
 Workload replacement is destructive and not in-place VM migration: use the previous
 compatible binaries to drain and explicitly delete agent workloads, then remove the
 empty host registration. Stop the old agent, retain its old state privately, and
-initialize a separate empty state directory with the new agent before re-registering
+initialize a separate empty state directory with the new release before re-registering
 the host. Recreate workloads explicitly. Never edit the schema marker to bypass the
 guard.
 

@@ -59,7 +59,7 @@ mismatches fail closed for new operations. Unknown tag strings remain available
 for inspection and round trips but do not satisfy typed requirements.
 
 The controller replaces whole reports during refresh and retains the last one
-while a host is offline. New optional JSON fields need no SQLite schema bump.
+while a host is offline. New optional JSON fields need no database schema bump.
 No automatic one-release removal of legacy identifiers is scheduled.
 
 Fresh capability admission never replaces durable operation intent. Existing

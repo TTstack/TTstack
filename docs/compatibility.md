@@ -22,7 +22,7 @@ code change does not inherit a fresh live-validation claim from an older report.
 | Ubuntu cloud guest | Built-in QEMU recipe | Not covered by the listed guest lifecycle runs |
 | Linux/systemd deployment | Local/distributed service generation and isolated service restart | [Linux upgrade, 2026-09-24](validation/linux-host-upgrade-validation-2026-09-24.md) and later isolated runs; not every deploy configuration |
 | Agent database initialization | Current native schema, identity and runtime/network bindings | [Process-level checks, 2026-09-28](validation/native-agent-schema-2026-09-28.md): fresh initialization, reopen and non-mutating rejection of incompatible fixtures; no production data migration |
-| Offline native v5 agent conversion | Explicit converter writes a separate v6 database while preserving validated VM metadata; no automatic daemon migration | [Conversion rehearsal, 2026-09-29](validation/agent-v5-conversion-2026-09-29.md): rejection fixtures and five-VM metadata/storage preservation; not every legacy format or a new deployment acceptance run |
+| Offline native v5 agent conversion | Removed with the move to mqlite; no converter exists for legacy SQLite state | [Conversion rehearsal, 2026-09-29](validation/agent-v5-conversion-2026-09-29.md) (historical; superseded by mqlite) |
 | Linux/OpenRC, musl binaries | Distributed deployment support | No complete live deployment coverage in the listed reports |
 | FreeBSD bhyve/Jail/PF | Experimental implementation, manual setup | [Mixed fleet, 2026-09-29](validation/capability-tags-mixed-fleet-2026-09-29.md): native FreeBSD 15.1 bhyve/zvol and Jail/file lifecycle, SSH, capability rejection, backup eligibility and cleanup |
 | Other host platforms | No validated agent deployment path | No support commitment |
@@ -127,7 +127,7 @@ Older Linux-only binaries cannot deserialize bhyve/Jail engine names in persiste
 VMs or cached host lists. Upgrade controller and agents together. Before returning
 to those binaries, use a compatible FreeBSD-aware version to remove all FreeBSD
 workloads and unregister their hosts; also respect the
-[database schema gates](deployment.md#resource-update-schema-gate) and retain
+[database schema gates](deployment.md#persistent-state-schema-gate) and retain
 consistent state/disk backups. Current Linux binaries retain the shared models
 needed to manage FreeBSD agents. Historical reports keep their tested revisions
 and scope.

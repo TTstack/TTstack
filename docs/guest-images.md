@@ -110,7 +110,7 @@ Docker when available, otherwise Podman, and persists that selection. Set
 Installing another runtime or losing the selected executable never switches stores.
 Changing the binding requires an inventory without container or unreadable records.
 Use the bound runtime/store to prepare images; rootless and root-owned stores are
-distinct. Consult the [deployment guide](deployment.md#resource-update-schema-gate)
+distinct. Consult the [deployment guide](deployment.md#persistent-state-schema-gate)
 for database compatibility and upgrade requirements.
 
 The local recipe command detects its own available runtime and does not read the

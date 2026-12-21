@@ -84,7 +84,7 @@ The agent persists the ingress configuration and port range before creating any
 VM. Changing or removing that configuration while VM records remain is rejected:
 restore the original settings, delete the owned VMs and then reconfigure. This
 keeps the location needed to remove each VM's outer rule. For database compatibility
-and upgrade requirements, consult the [deployment guide](deployment.md#resource-update-schema-gate).
+and upgrade requirements, consult the [deployment guide](deployment.md#persistent-state-schema-gate).
 Remove only rules with established ownership, never flush the shared table.
 
 VM `ssh` metadata contains `user`, boolean `sudo`, `host`, `port`, initial public

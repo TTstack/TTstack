@@ -7,13 +7,13 @@ the design rationale and original recommendations; the [review](audit.md) record
 the earlier draft's status and integration constraints, not current support claims.
 
 The implementation selects the recommended host opt-in flag, manual stopped-only
-operations, same-VM restore, deletion with the VM, conservative reservations,
-restore-time SSH re-observation, and WAL/FULL writers. Temporary restore metadata
-is tracked in addition to the bounded retirement backlog. Controller schema is v5
-and agent schema v6. Retained native v5 inventory now has an explicit
-[offline converter](../deployment.md#persistent-state-schema-gate); the daemon
-does not migrate it automatically. Other formats require their own reviewed
-conversion or explicit workload replacement.
+operations, same-VM restore, deletion with the VM, conservative reservations, and
+restore-time SSH re-observation. Temporary restore metadata is tracked in addition
+to the bounded retirement backlog. Controller schema is v5 and agent schema v6;
+state now uses mqlite with durable commits rather than SQLite WAL/FULL, and the
+earlier offline v5-to-v6 converter has been removed. Legacy single-file SQLite
+state requires draining and recreating workloads on an empty state directory;
+see the [persistent-state schema gate](../deployment.md#persistent-state-schema-gate).
 
 Research date: 2026-09-29. Repository baseline:
 [`0547f3c`](https://github.com/TTstack/TTstack/tree/0547f3caeac3590fb86ed342ff0de94eba43a4cc),

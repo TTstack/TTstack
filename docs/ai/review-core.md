@@ -32,7 +32,6 @@ there are no `tests/` or `benches/` directories.
 | Dashboard | `crates/ctl/src/web.rs` | `docs/rest-api.md` |
 | CLI and credentials | `crates/cli/src/{main,client}.rs` | `docs/rest-api.md`, `docs/deployment.md` |
 | Deployment and recipes | `crates/cli/src/{deploy,image_builder}.rs`, `tools/deploy.toml.example` | `docs/deployment.md` |
-| Offline agent conversion | `crates/agent/examples/upgrade-agent-v5.rs` | `docs/deployment.md`, `docs/validation/agent-v5-conversion-2026-09-29.md` |
 | Build and CI | `Cargo.toml`, `.github/workflows/ci.yml`, `Makefile` | `docs/compatibility.md` |
 
 Documentation, `.agents/skills/`, and dated reports map to the behavior they describe.
