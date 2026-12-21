@@ -1,6 +1,6 @@
 ---
 name: x-fix
-description: Resolve selected findings and commit each validated root-cause fix or owned unit atomically by category (security last). Use only when the user explicitly invokes $x-fix.
+description: Globally serialize selected findings and owned units (no parallel fixes; security/adversarial issues strictly last), committing each validated issue independently with one atomic local commit. Use only when the user explicitly invokes $x-fix.
 ---
 
 # Repair selected findings
@@ -14,11 +14,15 @@ Continue with the available rules when either file is absent.
 Resolve all paths from the Git top level; Markdown links are relative to this
 file. Read the invocation arguments from the user prompt.
 
-Work selected findings vertically by review category (non-security categories
-first, security-related categories last in ascending adversarial order),
-rechecking, repairing, validating, and committing **strictly one root cause at
-a time** so edits never pile up in the working tree. Leave versions and tags
-unchanged; `$x-bump-version` owns version and tag bumps.
+Execute **globally serially** across the selected findings and units—**never**
+fix in parallel, never run `run_workflow` scripts or parallel subagents/worktrees
+to repair or commit multiple issues concurrently, and keep at most **one** issue
+active at any moment. Order work vertically by review category (non-security
+issues first; **all security and offensive/defensive issues strictly last** in
+ascending adversarial order), rechecking, repairing, validating, and committing
+**one independent issue per conforming atomic local commit** so edits never
+pile up in the working tree. Leave versions and tags unchanged;
+`$x-bump-version` owns version and tag bumps.
 
 Registry path: `docs/audit.md` unless the project instructions name another.
 
@@ -47,11 +51,15 @@ Order the selected findings by the
 [vertical review categories in `$x-review`](../x-review/SKILL.md#vertical-review-categories-security-last)
 (non-security categories `1`–`6` first, security-related categories `7`–`9`
 last in ascending adversarial order), and `CRITICAL -> LOW` within each
-category.
+category. Treat any issue tied to memory/aliasing safety, untrusted-input or
+overflow/proof safety, or isolation, privilege, injection, or other
+offensive/defensive attack surfaces as security-related even if originally
+filed under another category, and **do not start any security-related issue
+until every non-security issue has finished and committed on a clean tree**.
 
-Process **one root-cause finding completely end-to-end before touching the next
-finding**—never batch-edit multiple issues into a dirty worktree to classify
-later:
+Process **strictly one independent issue completely end-to-end before touching
+the next** (global serial execution—zero parallelism across issues, never
+batch-edit multiple issues into a dirty worktree to classify later):
 
 1. **Triage on current `HEAD`.** Read the current implementation, its callers,
    tests, and applicable contracts for this finding; merge any other selected
@@ -69,21 +77,22 @@ later:
    global state, feature gates, and compatibility (public API, persisted or
    wire format). Never silently accept a breaking change: leave the entry
    `Open` and report it for the user's decision.
-4. **Immediate atomic commit (one root cause or coherent unit → one commit).**
+4. **Immediate atomic commit (one independent issue → one conforming commit).**
    The unit is the code fix (or owned validated change), its regression test,
    the affected documentation, and the disposition of any matching registry
-   entry. If a confirmed defect inside an owned uncommitted unit cannot be
-   fixed safely now (such as an unapproved break or failed validation), leave
-   that unit uncommitted, record the actionable finding in `docs/audit.md`
-   where applicable, and continue with independent units. Verify with the
-   focused regression and applicable checks (using a disposable worktree when
-   unrelated dirty baseline could affect the result) before staging the exact
-   paths or hunks, inspecting `git diff --cached` (including `--check`), and
-   committing immediately with the repository's configured identity and message
-   style. Preserve unrelated staged hunks (using an isolated index or worktree
-   if needed; leave inseparable overlap untouched and report it). Format only
+   entry. Never combine unrelated issues into one commit. If a confirmed defect
+   inside an owned uncommitted unit cannot be fixed safely now (such as an
+   unapproved break or failed validation), leave that unit uncommitted, record
+   the actionable finding in `docs/audit.md` where applicable, and continue
+   with independent units. Verify with the focused regression and applicable
+   checks (using a disposable worktree when unrelated dirty baseline could
+   affect the result) before staging the exact paths or hunks, inspecting
+   `git diff --cached` (including `--check`), and committing immediately with
+   the repository's configured identity and commit-message conventions.
+   Preserve unrelated staged hunks (using an isolated index or worktree if
+   needed; leave inseparable overlap untouched and report it). Format only
    owned files, and return the owned working tree to clean before starting the
-   next finding or unit.
+   next issue or unit.
 5. **Dispositions.** `Won't Fix` requires a confirmed real defect plus a
    concrete reason the safe fix is disproportionate (or another repository
    policy ground such as unsupported targets); commit standalone registry-only
