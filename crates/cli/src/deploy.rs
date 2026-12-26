@@ -420,6 +420,19 @@ depend() {{
     )
 }
 
+fn remote_env_file_script(path: &str, content: &str) -> String {
+    format!(
+        r#"
+# Write environment file (keeps secrets out of process args)
+sudo mkdir -p $(dirname {path})
+printf '%s' '{content}' | sudo sh -c 'umask 077 && rm -f "$1" && cat > "$1"' sh {path}.new
+sudo chmod 600 {path}.new
+sudo mv -f {path}.new {path}
+sync {path} 2>/dev/null || sync
+"#
+    )
+}
+
 /// Generate the platform-aware remote setup script.
 ///
 /// Uses `sudo` for all privileged operations, detects init system,
@@ -472,18 +485,7 @@ fn remote_setup_script(
     // Shell snippet that atomically places the env file with 0600 permissions:
     // stage, chmod, rename, sync, so a crash never leaves a truncated key file.
     let env_file_setup = match env_file {
-        Some((path, content)) => format!(
-            r#"
-# Write environment file (keeps secrets out of process args)
-sudo mkdir -p $(dirname {path})
-printf '%s' '{content}' | sudo tee {path}.new > /dev/null
-sudo chmod 600 {path}.new
-sudo mv -f {path}.new {path}
-sync {path} 2>/dev/null || sync
-"#,
-            path = path,
-            content = content,
-        ),
+        Some((path, content)) => remote_env_file_script(path, content),
         None => String::new(),
     };
 
@@ -1300,6 +1302,64 @@ mod key_tests {
                 .count(),
             1
         );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn remote_env_staging_is_created_private_before_writing_secret() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let etc = dir.path().join("etc");
+        std::fs::create_dir_all(&etc).unwrap();
+        let target = etc.join("tt-agent.env");
+        let staging = etc.join("tt-agent.env.new");
+        // Simulate an interrupted earlier run that left a world-readable staging file.
+        std::fs::write(&staging, "stale\n").unwrap();
+        std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let tools = tempfile::tempdir().unwrap();
+        let sudo = tools.path().join("sudo");
+        std::fs::write(&sudo, "#!/bin/sh\nexec \"$@\"\n").unwrap();
+        std::fs::set_permissions(&sudo, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let chmod = tools.path().join("chmod");
+        std::fs::write(&chmod, "#!/bin/sh\nexit 99\n").unwrap();
+        std::fs::set_permissions(&chmod, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let snippet = remote_env_file_script(target.to_str().unwrap(), "TT_API_KEY=test-key\n");
+        let interrupted = std::process::Command::new("/bin/sh")
+            .args(["-e", "-c", &format!("umask 022\n{snippet}")])
+            .env("PATH", format!("{}:/usr/bin:/bin", tools.path().display()))
+            .output()
+            .unwrap();
+        assert_eq!(interrupted.status.code(), Some(99));
+        assert_eq!(
+            std::fs::read_to_string(&staging).unwrap(),
+            "TT_API_KEY=test-key\n"
+        );
+        assert_eq!(
+            std::fs::metadata(&staging).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+
+        std::fs::remove_file(&chmod).unwrap();
+        let completed = std::process::Command::new("/bin/sh")
+            .args(["-e", "-c", &format!("umask 022\n{snippet}")])
+            .env("PATH", format!("{}:/usr/bin:/bin", tools.path().display()))
+            .output()
+            .unwrap();
+        assert!(
+            completed.status.success(),
+            "{}",
+            String::from_utf8_lossy(&completed.stderr)
+        );
+        assert_eq!(
+            std::fs::read_to_string(&target).unwrap(),
+            "TT_API_KEY=test-key\n"
+        );
+        assert_eq!(
+            std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert!(!staging.exists());
     }
     #[test]
     fn mismatched_role_keys_are_not_silently_rotated() {
