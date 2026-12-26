@@ -133,9 +133,9 @@ enum EnvCmd {
         /// Initial SSH keys for QEMU/prepared Firecracker; root keys for experimental Jail.
         #[arg(long)]
         ssh_key: Vec<String>,
-        /// Initial SSH account (defaults to root for generic VMs).
-        #[arg(long, default_value = "root")]
-        ssh_user: Box<str>,
+        /// Initial SSH account (defaults to root; requires --ssh-key).
+        #[arg(long)]
+        ssh_user: Option<Box<str>>,
         /// Grant unrestricted passwordless guest sudo to the initial SSH account.
         #[arg(long)]
         ssh_sudo: bool,
@@ -580,6 +580,14 @@ async fn cmd_env(c: &Client, action: EnvCmd) -> Result<()> {
 
             validate_vm_options(engine, disk, deny_outgoing, &ssh_keys, &port)
                 .map_err(|e| eg!(e))?;
+            let ssh = resolve_cli_ssh(
+                engine,
+                ssh_user.as_deref(),
+                ssh_sudo,
+                &ssh_keys,
+                &guest_config,
+            )
+            .map_err(|e| eg!(e))?;
 
             if dup == 0 || (image.len() as u64) * u64::from(dup) > MAX_VMS as u64 {
                 return Err(eg!(
@@ -591,10 +599,7 @@ async fn cmd_env(c: &Client, action: EnvCmd) -> Result<()> {
             for img in &image {
                 for _ in 0..dup {
                     vms.push(VmSpec {
-                        ssh: (!ssh_keys.is_empty()).then(|| ttcore::ssh::SshOptions {
-                            user: ssh_user.to_string(),
-                            sudo: ssh_sudo,
-                        }),
+                        ssh: ssh.clone(),
                         image: img.clone(),
                         engine,
                         cpu,
@@ -955,4 +960,163 @@ async fn cmd_image(c: &Client, action: ImageCmd) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn resolve_cli_ssh(
+    engine: Engine,
+    ssh_user: Option<&str>,
+    ssh_sudo: bool,
+    ssh_keys: &[String],
+    guest_config: &ttcore::guest_config::GuestConfig,
+) -> std::result::Result<Option<ttcore::ssh::SshOptions>, String> {
+    let requested = (ssh_user.is_some() || ssh_sudo).then(|| ttcore::ssh::SshOptions {
+        user: ssh_user.unwrap_or("root").to_owned(),
+        sudo: ssh_sudo,
+    });
+    let ssh = ttcore::ssh::resolve_options(engine, requested.as_ref(), ssh_keys)?;
+    if guest_config.contains_key(ttcore::ssh::SEED_FILE) {
+        return Err("reserved guest configuration filename".into());
+    }
+    if engine == Engine::Firecracker
+        && ssh.is_some()
+        && guest_config.len() >= ttcore::guest_config::MAX_FILES
+    {
+        return Err("guest_config allows at most 31 files when SSH bootstrap adds its seed".into());
+    }
+    Ok(ssh)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse_ssh(args: &[&str]) -> (Engine, Option<Box<str>>, bool, Vec<String>) {
+        let cli = Cli::try_parse_from(args).unwrap();
+        match cli.cmd {
+            Cmd::Env {
+                action:
+                    EnvCmd::Create {
+                        engine,
+                        ssh_user,
+                        ssh_sudo,
+                        ssh_key,
+                        ..
+                    },
+            } => (engine.parse().unwrap(), ssh_user, ssh_sudo, ssh_key),
+            _ => panic!("expected env create"),
+        }
+    }
+
+    #[test]
+    fn explicit_ssh_account_or_sudo_requires_a_public_key_and_respects_engine_limits() {
+        let empty = ttcore::guest_config::GuestConfig::new();
+        for args in [
+            &[
+                "tt",
+                "env",
+                "create",
+                "demo",
+                "-i",
+                "alpine-cloud",
+                "--ssh-user",
+                "alice",
+            ][..],
+            &[
+                "tt",
+                "env",
+                "create",
+                "demo",
+                "-i",
+                "alpine-cloud",
+                "--ssh-sudo",
+            ][..],
+            &[
+                "tt",
+                "env",
+                "create",
+                "demo",
+                "-i",
+                "alpine-cloud",
+                "--ssh-user",
+                "root",
+            ][..],
+        ] {
+            let (engine, user, sudo, keys) = parse_ssh(args);
+            let err = resolve_cli_ssh(engine, user.as_deref(), sudo, &keys, &empty).unwrap_err();
+            assert!(err.contains("public key"), "{args:?}: {err}");
+        }
+
+        let (engine, user, sudo, keys) =
+            parse_ssh(&["tt", "env", "create", "demo", "-i", "alpine-cloud"]);
+        assert_eq!(
+            resolve_cli_ssh(engine, user.as_deref(), sudo, &keys, &empty).unwrap(),
+            None
+        );
+
+        let key = "ssh-ed25519 AAAA test";
+        let (engine, user, sudo, keys) = parse_ssh(&[
+            "tt",
+            "env",
+            "create",
+            "demo",
+            "-i",
+            "alpine-cloud",
+            "--ssh-key",
+            key,
+        ]);
+        assert_eq!(
+            resolve_cli_ssh(engine, user.as_deref(), sudo, &keys, &empty).unwrap(),
+            Some(ttcore::ssh::SshOptions {
+                user: "root".into(),
+                sudo: false,
+            })
+        );
+
+        let (engine, user, sudo, keys) = parse_ssh(&[
+            "tt",
+            "env",
+            "create",
+            "demo",
+            "-i",
+            "fc-ssh",
+            "--engine",
+            "firecracker",
+            "--ssh-key",
+            key,
+            "--ssh-user",
+            "alice",
+            "--ssh-sudo",
+        ]);
+        assert_eq!(
+            resolve_cli_ssh(engine, user.as_deref(), sudo, &keys, &empty).unwrap(),
+            Some(ttcore::ssh::SshOptions {
+                user: "alice".into(),
+                sudo: true,
+            })
+        );
+        let full: ttcore::guest_config::GuestConfig = (0..ttcore::guest_config::MAX_FILES)
+            .map(|i| (format!("file-{i}.txt"), String::new()))
+            .collect();
+        let err = resolve_cli_ssh(engine, user.as_deref(), sudo, &keys, &full).unwrap_err();
+        assert!(err.contains("31 files"), "{err}");
+
+        let (engine, user, sudo, keys) = parse_ssh(&[
+            "tt",
+            "env",
+            "create",
+            "demo",
+            "-i",
+            "freebsd-base",
+            "--engine",
+            "jail",
+            "--ssh-key",
+            key,
+        ]);
+        assert_eq!(
+            resolve_cli_ssh(engine, user.as_deref(), sudo, &keys, &empty).unwrap(),
+            None
+        );
+        assert!(resolve_cli_ssh(engine, Some("alice"), false, &keys, &empty).is_err());
+        assert!(resolve_cli_ssh(engine, None, true, &keys, &empty).is_err());
+    }
 }
