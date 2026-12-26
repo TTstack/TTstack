@@ -319,12 +319,12 @@ impl Db {
         let (mut mem_t, mut mem_u) = (0u32, 0u32);
         let (mut disk_t, mut disk_u) = (0u32, 0u32);
         for h in hosts.iter().filter(|h| h.state == HostState::Online) {
-            cpu_t += h.resource.cpu_total;
-            cpu_u += h.resource.cpu_used;
-            mem_t += h.resource.mem_total;
-            mem_u += h.resource.mem_used;
-            disk_t += h.resource.disk_total;
-            disk_u += h.resource.disk_used;
+            cpu_t = cpu_t.saturating_add(h.resource.cpu_total);
+            cpu_u = cpu_u.saturating_add(h.resource.cpu_used);
+            mem_t = mem_t.saturating_add(h.resource.mem_total);
+            mem_u = mem_u.saturating_add(h.resource.mem_used);
+            disk_t = disk_t.saturating_add(h.resource.disk_total);
+            disk_u = disk_u.saturating_add(h.resource.disk_used);
         }
 
         Ok(FleetStatus {
@@ -794,5 +794,30 @@ mod tests {
         assert_eq!(status.total_vms, 1);
         assert_eq!(status.cpu_total, 8); // Only online capacity is usable.
         assert_eq!(status.cpu_used, 2);
+    }
+
+    #[test]
+    fn fleet_status_saturates_large_multi_host_budgets() {
+        let db = test_db();
+        for id in ["h1", "h2"] {
+            let mut h = make_host(id);
+            h.resource = Resource {
+                cpu_total: 3_000_000_000,
+                cpu_used: 2_500_000_000,
+                mem_total: 3_000_000_000,
+                mem_used: 2_500_000_000,
+                disk_total: 3_000_000_000,
+                disk_used: 2_500_000_000,
+                vm_count: 1,
+            };
+            db.put_host(&h).unwrap();
+        }
+        let status = db.fleet_status().unwrap();
+        assert_eq!(status.cpu_total, u32::MAX);
+        assert_eq!(status.cpu_used, u32::MAX);
+        assert_eq!(status.mem_total, u32::MAX);
+        assert_eq!(status.mem_used, u32::MAX);
+        assert_eq!(status.disk_total, u32::MAX);
+        assert_eq!(status.disk_used, u32::MAX);
     }
 }
