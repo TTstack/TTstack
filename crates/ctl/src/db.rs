@@ -52,31 +52,7 @@ impl Db {
         }
 
         if current < 1 {
-            // v0 → v1: initial schema
-            conn.tx(|tx| {
-                for ddl in [
-                    "CREATE TABLE hosts (
-                         id   TEXT PRIMARY KEY,
-                         data TEXT NOT NULL
-                     )",
-                    "CREATE TABLE envs (
-                         id   TEXT PRIMARY KEY,
-                         data TEXT NOT NULL
-                     )",
-                    "CREATE TABLE vms (
-                         id      TEXT PRIMARY KEY,
-                         env_id  TEXT NOT NULL,
-                         host_id TEXT NOT NULL,
-                         data    TEXT NOT NULL
-                     )",
-                    "CREATE INDEX idx_vms_env  ON vms(env_id)",
-                    "CREATE INDEX idx_vms_host ON vms(host_id)",
-                ] {
-                    tx.exec(ddl, &[])?;
-                }
-                Ok(())
-            })
-            .c(d!("migration v1"))?;
+            Self::migrate_v1(conn)?;
         }
 
         // v3 adds pending resource updates and conservative disk reservations.
@@ -114,6 +90,34 @@ impl Db {
         }
 
         Ok(())
+    }
+
+    fn migrate_v1(conn: &Session) -> Result<()> {
+        // v0 → v1: initial schema
+        conn.tx(|tx| {
+            for ddl in [
+                "CREATE TABLE hosts (
+                     id   TEXT PRIMARY KEY,
+                     data TEXT NOT NULL
+                 )",
+                "CREATE TABLE envs (
+                     id   TEXT PRIMARY KEY,
+                     data TEXT NOT NULL
+                 )",
+                "CREATE TABLE vms (
+                     id      TEXT PRIMARY KEY,
+                     env_id  TEXT NOT NULL,
+                     host_id TEXT NOT NULL,
+                     data    TEXT NOT NULL
+                 )",
+                "CREATE INDEX idx_vms_env  ON vms(env_id)",
+                "CREATE INDEX idx_vms_host ON vms(host_id)",
+            ] {
+                tx.exec(ddl, &[])?;
+            }
+            Self::set_schema_version(tx, 1)
+        })
+        .c(d!("migration v1"))
     }
 
     fn get_schema_version(conn: &Session) -> Result<u32> {
@@ -506,6 +510,20 @@ mod backup_migration_tests {
                 assert_eq!(saved, stored_vm(&conn, "a"));
             }
         }
+    }
+
+    #[test]
+    fn interrupted_initial_migration_resumes_cleanly_on_reopen() {
+        let conn = Store::open(":memory:").unwrap().session().unwrap();
+        conn.exec(
+            "CREATE TABLE _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            &[],
+        )
+        .unwrap();
+        Db::migrate_v1(&conn).unwrap();
+        assert_eq!(Db::get_schema_version(&conn).unwrap(), 1);
+        Db::migrate(&conn).unwrap();
+        assert_eq!(Db::get_schema_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 }
 
