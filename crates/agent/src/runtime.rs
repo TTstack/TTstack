@@ -389,7 +389,7 @@ impl Runtime {
                 if vm.engine == Engine::Qemu {
                     self.store.resize_disk(&clone_path, vm.disk)?;
                 }
-                self.restore_network(&vm)?;
+                self.restore_network(&vm, false)?;
             }
             let path = self.image_path(&vm)?;
             (self.engine_factory)(vm.engine, self.container_runtime)?.create(
@@ -434,7 +434,7 @@ impl Runtime {
             Engine::Docker => Ok(vm.image.clone()),
         }
     }
-    fn restore_network(&self, vm: &Vm) -> Result<()> {
+    fn restore_network(&self, vm: &Vm, live_process: bool) -> Result<()> {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if vm.engine != Engine::Docker {
             if vm.engine == Engine::Jail && vm.options.deny_outgoing {
@@ -442,17 +442,14 @@ impl Runtime {
                     "Jail does not support deny_outgoing; retained guest requires operator review"
                 ));
             }
-            #[cfg(target_os = "linux")]
-            if vm.options.isolated_network {
-                net::isolate(&vm.id, &vm.ip)?;
-            }
-            if vm.engine != Engine::Jail
-                && matches!(vm.state, VmState::Running | VmState::Paused)
-                && !net::tap_exists(&vm.id)?
-            {
+            if vm.engine != Engine::Jail && live_process && !net::tap_exists(&vm.id)? {
                 return Err(eg!(
                     "live VM tap is missing; stop/start the VM to attach a new tap"
                 ));
+            }
+            #[cfg(target_os = "linux")]
+            if vm.options.isolated_network {
+                net::isolate(&vm.id, &vm.ip)?;
             }
             if vm.engine != Engine::Jail {
                 net::create_tap(&vm.id, &vm.ip)?;
@@ -535,7 +532,7 @@ impl Runtime {
             if vm.engine != Engine::Docker {
                 self.ensure_network()?;
             }
-            self.restore_network(&vm)?;
+            self.restore_network(&vm, previous == VmState::Paused)?;
             let eng = (self.engine_factory)(vm.engine, self.container_runtime)?;
             if previous == VmState::Stopped
                 && matches!(
@@ -790,7 +787,7 @@ impl Runtime {
                         Ok(())
                     } else {
                         self.ensure_network()
-                            .and_then(|_| self.restore_network(&vm))
+                            .and_then(|_| self.restore_network(&vm, true))
                     };
                     match recovery {
                         Ok(()) => {
@@ -2743,6 +2740,92 @@ printf '%s\n' '{"format":"qcow2","virtual-size":67108864}'
             .env(CHILD, dir.path())
             .env("PATH", dir.path())
             .output_timeout(std::time::Duration::from_secs(10)).unwrap();
+        assert!(
+            output.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    #[test]
+    fn paused_resume_refuses_missing_live_tap_without_creating_an_unattached_tap() {
+        use ttcore::command::CommandExt;
+        const CHILD: &str = "TT_PAUSED_TAP_TEST_DIR";
+        struct PausedOnlyEngine;
+        impl VmEngine for PausedOnlyEngine {
+            fn create(&self, _: &Vm, _: &str, _: &str, _: &[String]) -> Result<()> {
+                unreachable!()
+            }
+            fn start(&self, _: &Vm) -> Result<()> {
+                panic!("live VMM must not be resumed without its TAP");
+            }
+            fn stop(&self, _: &Vm) -> Result<()> {
+                Ok(())
+            }
+            fn destroy(&self, _: &Vm) -> Result<()> {
+                Ok(())
+            }
+            fn state(&self, _: &Vm) -> Result<VmState> {
+                Ok(VmState::Paused)
+            }
+            fn name(&self) -> &'static str {
+                "paused-only"
+            }
+        }
+        if let Some(path) = std::env::var_os(CHILD) {
+            let dir = std::path::PathBuf::from(path);
+            let mut rt = runtime(mem_db());
+            rt.network_ready = true;
+            rt.engine_factory = |_, _| Ok(Box::new(PausedOnlyEngine));
+            let mut guest = vm("paused-tap", "live", VmState::Paused);
+            guest.engine = Engine::Qemu;
+            guest.ip = "10.10.0.2".into();
+            guest.options.isolated_network = true;
+            save_vm(&rt.db, &guest).unwrap();
+            let err = rt.start_vm(&guest.id).unwrap_err().to_string();
+            assert!(err.contains("live VM tap is missing"), "{err}");
+            assert!(!dir.join("mutated-net").exists());
+            assert_eq!(
+                load_vm(&rt.db, &guest.id).unwrap().unwrap().state,
+                VmState::Failed
+            );
+            return;
+        }
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        for (name, body) in [
+            (
+                "ip",
+                "#!/bin/sh\nif [ \"$1\" = -j ] && [ \"$2\" = link ] && [ \"$3\" = show ]; then printf '[]\\n'; exit 0; fi\n: > \"$TT_PAUSED_TAP_TEST_DIR/mutated-net\"\nexit 2\n",
+            ),
+            (
+                "ifconfig",
+                "#!/bin/sh\nif [ \"$1\" = -l ]; then printf 'lo0\\n'; exit 0; fi\n: > \"$TT_PAUSED_TAP_TEST_DIR/mutated-net\"\nexit 2\n",
+            ),
+            (
+                "nft",
+                "#!/bin/sh\n: > \"$TT_PAUSED_TAP_TEST_DIR/mutated-net\"\nexit 2\n",
+            ),
+            (
+                "pfctl",
+                "#!/bin/sh\n: > \"$TT_PAUSED_TAP_TEST_DIR/mutated-net\"\nexit 2\n",
+            ),
+        ] {
+            let script = dir.path().join(name);
+            std::fs::write(&script, body).unwrap();
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "runtime::lifecycle_tests::paused_resume_refuses_missing_live_tap_without_creating_an_unattached_tap",
+                "--nocapture",
+            ])
+            .env(CHILD, dir.path())
+            .env("PATH", dir.path())
+            .output_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
         assert!(
             output.status.success(),
             "{} {}",
